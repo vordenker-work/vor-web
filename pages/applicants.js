@@ -3,12 +3,23 @@
  * Handles loading, filtering, rendering, updating application status, and CSV exports.
  */
 
-import { STATE, API_BASE, authHeaders, handleUnauthorized, showToast } from '../app.js';
+import { STATE, API_BASE, authHeaders, handleUnauthorized, showToast, t } from '../app.js';
 
 export let recruiterApplicants = [];
 
 export async function loadApplicantsFromBackend() {
   if (!STATE.user.isLoggedIn || !STATE.token) return;
+
+  const tbody = document.getElementById('applicants-table-body');
+  if (tbody && recruiterApplicants.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="6" class="px-5 py-8 text-center text-slate-400">
+          ${t('app_loading')}
+        </td>
+      </tr>
+    `;
+  }
   
   try {
     const response = await fetch(`${API_BASE}/recruiter/applications`, {
@@ -25,18 +36,20 @@ export async function loadApplicantsFromBackend() {
     }
   } catch (error) {
     console.error("Failed to load recruiter applications:", error);
+    renderApplicantsTable();
   }
 }
 
 export function populateJobFilterDropdown() {
   const dropdown = document.getElementById('filter-applicant-job');
   if (!dropdown) return;
-  
-  // Get unique job titles
+
+  const currentVal = dropdown.value;
   const jobTitles = [...new Set(recruiterApplicants.map(app => app.job_title))];
   
-  dropdown.innerHTML = '<option value="">Tất cả công việc</option>' + 
+  dropdown.innerHTML = `<option value="">${t('app_filter_all_jobs')}</option>` + 
     jobTitles.map(title => `<option value="${title}">${title}</option>`).join('');
+  dropdown.value = currentVal;
 }
 
 export function renderApplicantsTable() {
@@ -67,7 +80,7 @@ export function renderApplicantsTable() {
     tbody.innerHTML = `
       <tr>
         <td colspan="6" class="px-5 py-8 text-center text-slate-500">
-          Không tìm thấy hồ sơ ứng cử nào.
+          ${t('app_empty')}
         </td>
       </tr>
     `;
@@ -75,35 +88,35 @@ export function renderApplicantsTable() {
   }
   
   tbody.innerHTML = filtered.map(app => {
-    const studentName = app.student_name || "Sinh viên ẩn danh";
+    const studentName = app.student_name || t('app_anonymous_student');
     const appliedDate = app.applied_at ? app.applied_at.split(' ')[0] : 'N/A';
     
     // Dropdown selection for status updates
     const statusSelect = `
       <select onchange="updateApplicationStatus(${app.application_id}, this.value)" class="bg-brand-card border border-slate-800 text-xs font-semibold rounded-lg px-2 py-1 outline-none text-slate-300 focus:border-cyan-500/50">
-        <option value="applied" ${app.application_status === 'applied' ? 'selected' : ''}>Đã nộp</option>
-        <option value="reviewing" ${app.application_status === 'reviewing' ? 'selected' : ''}>Đang duyệt</option>
-        <option value="interview" ${app.application_status === 'interview' ? 'selected' : ''}>Hẹn phỏng vấn</option>
-        <option value="accepted" ${app.application_status === 'accepted' ? 'selected' : ''}>Nhận việc</option>
-        <option value="rejected" ${app.application_status === 'rejected' ? 'selected' : ''}>Từ chối</option>
+        <option value="applied" ${app.application_status === 'applied' ? 'selected' : ''}>${t('app_status_applied')}</option>
+        <option value="reviewing" ${app.application_status === 'reviewing' ? 'selected' : ''}>${t('app_status_reviewing')}</option>
+        <option value="interview" ${app.application_status === 'interview' ? 'selected' : ''}>${t('app_status_interview')}</option>
+        <option value="accepted" ${app.application_status === 'accepted' ? 'selected' : ''}>${t('app_status_accepted')}</option>
+        <option value="rejected" ${app.application_status === 'rejected' ? 'selected' : ''}>${t('app_status_rejected')}</option>
       </select>
     `;
     
     // Display badges for current status
     let statusBadgeClass = 'bg-slate-900 border-slate-800 text-slate-400';
-    let statusLabel = 'Đã nộp';
+    let statusLabel = t('app_status_applied');
     if (app.application_status === 'reviewing') {
       statusBadgeClass = 'bg-yellow-500/10 border-yellow-500/20 text-yellow-400';
-      statusLabel = 'Đang duyệt';
+      statusLabel = t('app_status_reviewing');
     } else if (app.application_status === 'interview') {
       statusBadgeClass = 'bg-cyan-500/10 border-cyan-500/20 text-cyan-400';
-      statusLabel = 'Hẹn phỏng vấn';
+      statusLabel = t('app_status_interview');
     } else if (app.application_status === 'accepted') {
       statusBadgeClass = 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400';
-      statusLabel = 'Nhận việc';
+      statusLabel = t('app_status_accepted');
     } else if (app.application_status === 'rejected') {
       statusBadgeClass = 'bg-red-500/10 border-red-500/20 text-red-400';
-      statusLabel = 'Từ chối';
+      statusLabel = t('app_status_rejected');
     }
     
     const statusBadge = `
@@ -119,15 +132,15 @@ export function renderApplicantsTable() {
           <span class="text-[10px] text-slate-500 font-medium">${app.student_email}</span>
         </td>
         <td class="px-5 py-4">
-          <p class="font-medium text-slate-200">${app.student_major || 'Kỹ thuật Phần mềm'}</p>
-          <span class="text-[10px] text-slate-500">Năm ${app.student_year || 1}</span>
+          <p class="font-medium text-slate-200">${app.student_major || t('app_default_major')}</p>
+          <span class="text-[10px] text-slate-500">${t('app_year_prefix')} ${app.student_year || 1}</span>
         </td>
         <td class="px-5 py-4 text-cyan-400 font-semibold">${app.job_title}</td>
         <td class="px-5 py-4 text-slate-400">${appliedDate}</td>
         <td class="px-5 py-4">${statusBadge}</td>
         <td class="px-5 py-4 text-right flex items-center justify-end gap-3.5">
           ${statusSelect}
-          <button onclick="showApplicantDetailsFromTable(${app.application_id})" class="text-slate-400 hover:text-white p-1" title="Chi tiết ứng viên">
+          <button onclick="showApplicantDetailsFromTable(${app.application_id})" class="text-slate-400 hover:text-white p-1" title="${t('app_view_details')}">
             <i data-lucide="eye" class="w-4 h-4"></i>
           </button>
         </td>
@@ -158,26 +171,26 @@ export async function updateApplicationStatus(applicationId, newStatus) {
     }
     
     if (response.ok) {
-      showToast("Đã cập nhật trạng thái hồ sơ ứng viên.");
+      showToast(t('app_update_success'));
       await loadApplicantsFromBackend();
     } else {
       const err = await response.json();
-      showToast(err.detail || "Không thể cập nhật trạng thái.", "error");
+      showToast(err.detail || t('app_update_error'), "error");
     }
   } catch (error) {
     console.error("Error updating application status:", error);
-    showToast("Lỗi kết nối khi cập nhật hồ sơ.", "error");
+    showToast(t('app_update_conn_error'), "error");
   }
 }
 
 export function exportApplicantsCSV() {
   if (recruiterApplicants.length === 0) {
-    showToast("Không có dữ liệu ứng viên để xuất.", "error");
+    showToast(t('app_csv_empty'), "error");
     return;
   }
   
   // Create CSV Header
-  const headers = ["ID", "Tên Sinh viên", "Email Sinh viên", "Ngành Học", "Năm Học", "Vị trí ứng tuyển", "Ngày nộp", "Trạng thái"];
+  const headers = t('app_csv_headers');
   const rows = recruiterApplicants.map(app => [
     app.application_id,
     `"${app.student_name || 'N/A'}"`,
@@ -200,7 +213,7 @@ export function exportApplicantsCSV() {
   link.click();
   document.body.removeChild(link);
   
-  showToast("Tải về tệp CSV thành công!");
+  showToast(t('app_csv_success'));
 }
 
 export function showApplicantDetailsFromTable(applicationId) {
@@ -227,3 +240,5 @@ window.exportApplicantsCSV = exportApplicantsCSV;
 window.filterApplicantsTable = filterApplicantsTable;
 window.showApplicantDetailsFromTable = showApplicantDetailsFromTable;
 window.loadApplicantsFromBackend = loadApplicantsFromBackend;
+window.populateJobFilterDropdown = populateJobFilterDropdown;
+window.renderApplicantsTable = renderApplicantsTable;

@@ -3,7 +3,7 @@
  * Manages rendering, filtering, sorting, and AI-matching preview of candidate CVs.
  */
 
-import { STATE, API_BASE, showToast, t, switchTab } from '../app.js';
+import { STATE, API_BASE, authHeaders, showToast, t, switchTab } from '../app.js';
 
 export let lastEvaluatedCvs = [];
 export let candidatesList = [];
@@ -497,7 +497,7 @@ function renderCvsList(cvs, isAiSorted) {
           <button onclick="openCvDetail(${cv.id})" class="rounded-xl border border-slate-800/80 bg-slate-900/10 hover:bg-cyan-500/5 hover:border-cyan-500/20 text-slate-300 hover:text-cyan-400 text-xs font-bold px-3.5 py-2 transition-all duration-200 flex-1">
             ${viewDetailsLabel}
           </button>
-          <button onclick="contactCandidate('${cv.name}')" class="rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold px-4 py-2 transition-all duration-200">
+          <button onclick="contactCandidate(${cv.id})" class="rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold px-4 py-2 transition-all duration-200">
             ${contactLabel}
           </button>
         </div>
@@ -627,14 +627,160 @@ export function closeCvDetail() {
   if (modal) modal.classList.add('hidden');
 }
 
-export function contactCandidate(name) {
-  switchTab('chat');
-  
-  const chatInput = document.getElementById('chat-input');
-  if (chatInput) {
-    chatInput.value = STATE.lang === 'vi' 
-      ? `Chào ${name}, mình liên hệ từ phía doanh nghiệp khi xem CV của bạn trên hệ thống...`
-      : `Hi ${name}, I am contacting you on behalf of our company after reviewing your CV...`;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+let activeRecruitCandidate = null;
+
+function setRecruitEmailError(message) {
+  const errEl = document.getElementById('recruit-email-error');
+  if (!errEl) return;
+  if (message) {
+    errEl.innerText = message;
+    errEl.classList.remove('hidden');
+  } else {
+    errEl.innerText = '';
+    errEl.classList.add('hidden');
+  }
+}
+
+export function contactCandidate(cvIdOrName) {
+  if (!STATE.user.isLoggedIn || !STATE.user.email) {
+    showToast("Vui lòng đăng nhập tài khoản để sử dụng chức năng Tuyển dụng.", "error");
+    switchTab('login');
+    return;
+  }
+
+  const source = candidatesList.length > 0 ? candidatesList : MOCK_CVS;
+  const cv = source.find(c => c.id === cvIdOrName || c.name === cvIdOrName) || null;
+  activeRecruitCandidate = cv;
+
+  const recipientEmail = cv && cv.email ? String(cv.email).trim() : '';
+  const senderEmail = String(STATE.user.email || '').trim();
+
+  const labelEl = document.getElementById('recruit-email-candidate-label');
+  const recipientInput = document.getElementById('recruit-recipient-email');
+  const senderInput = document.getElementById('recruit-sender-email');
+  const warningEl = document.getElementById('recruit-email-warning');
+  const sendBtn = document.getElementById('recruit-send-btn');
+
+  if (labelEl) {
+    labelEl.innerText = cv ? `Ứng viên: ${cv.name}` : '';
+  }
+  if (recipientInput) recipientInput.value = recipientEmail;
+  if (senderInput) senderInput.value = senderEmail;
+
+  setRecruitEmailError('');
+
+  let warningMsg = '';
+  if (!recipientEmail) {
+    warningMsg = "Ứng viên này chưa có email trong dữ liệu hệ thống. Không thể gửi email tuyển dụng.";
+  } else if (!EMAIL_REGEX.test(recipientEmail)) {
+    warningMsg = "Email người nhận trong dữ liệu không đúng định dạng.";
+  } else if (!senderEmail || !EMAIL_REGEX.test(senderEmail)) {
+    warningMsg = "Tài khoản hiện tại chưa có email hợp lệ để gửi.";
+  }
+
+  if (warningEl) {
+    if (warningMsg) {
+      warningEl.innerText = warningMsg;
+      warningEl.classList.remove('hidden');
+    } else {
+      warningEl.innerText = '';
+      warningEl.classList.add('hidden');
+    }
+  }
+  if (sendBtn) {
+    sendBtn.disabled = Boolean(warningMsg);
+    sendBtn.innerText = 'Gửi';
+  }
+
+  const modal = document.getElementById('recruit-email-modal');
+  if (modal) modal.classList.remove('hidden');
+  if (window.lucide) window.lucide.createIcons();
+}
+
+export function closeRecruitEmailModal() {
+  const modal = document.getElementById('recruit-email-modal');
+  if (modal) modal.classList.add('hidden');
+  setRecruitEmailError('');
+}
+
+export async function handleRecruitEmailSubmit(event) {
+  event.preventDefault();
+  setRecruitEmailError('');
+
+  const recipientInput = document.getElementById('recruit-recipient-email');
+  const subjectInput = document.getElementById('recruit-email-subject');
+  const bodyInput = document.getElementById('recruit-email-body');
+  const sendBtn = document.getElementById('recruit-send-btn');
+  const cancelBtn = document.getElementById('recruit-cancel-btn');
+
+  const recipientEmail = recipientInput ? recipientInput.value.trim() : '';
+  const senderEmail = String(STATE.user.email || '').trim();
+  const subject = subjectInput ? subjectInput.value.trim() : '';
+  const body = bodyInput ? bodyInput.value.trim() : '';
+
+  if (!recipientEmail) {
+    setRecruitEmailError("Email người nhận không được để trống.");
+    return;
+  }
+  if (!EMAIL_REGEX.test(recipientEmail)) {
+    setRecruitEmailError("Email người nhận không đúng định dạng.");
+    return;
+  }
+  if (!senderEmail || !EMAIL_REGEX.test(senderEmail)) {
+    setRecruitEmailError("Email người gửi không hợp lệ. Vui lòng đăng nhập lại.");
+    return;
+  }
+  if (!subject) {
+    setRecruitEmailError("Tiêu đề email không được để trống.");
+    return;
+  }
+  if (!body) {
+    setRecruitEmailError("Nội dung email không được để trống.");
+    return;
+  }
+
+  if (sendBtn) {
+    sendBtn.disabled = true;
+    sendBtn.innerText = 'Đang gửi...';
+  }
+  if (cancelBtn) cancelBtn.disabled = true;
+
+  try {
+    const response = await fetch(`${API_BASE}/recruiters/send-email`, {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        recipient_email: recipientEmail,
+        sender_email: senderEmail,
+        subject,
+        body,
+        candidate_name: activeRecruitCandidate?.name || ''
+      })
+    });
+
+    const result = await response.json().catch(() => ({}));
+    if (response.ok && result.success !== false) {
+      showToast(result.message || `Đã gửi email tuyển dụng tới ${recipientEmail} thành công!`);
+      if (subjectInput) subjectInput.value = '';
+      if (bodyInput) bodyInput.value = '';
+      closeRecruitEmailModal();
+    } else {
+      const errMsg = result.detail || result.message || `Gửi email thất bại (HTTP ${response.status}).`;
+      setRecruitEmailError(errMsg);
+      showToast(errMsg, "error");
+    }
+  } catch (err) {
+    console.error("Failed to send recruitment email:", err);
+    const errMsg = "Không thể kết nối tới máy chủ gửi email (backend chưa chạy hoặc chưa cấu hình SMTP).";
+    setRecruitEmailError(errMsg);
+    showToast(errMsg, "error");
+  } finally {
+    if (cancelBtn) cancelBtn.disabled = false;
+    if (sendBtn) {
+      sendBtn.innerText = 'Gửi';
+      sendBtn.disabled = !recipientEmail || !EMAIL_REGEX.test(recipientEmail) || !senderEmail || !EMAIL_REGEX.test(senderEmail);
+    }
   }
 }
 
@@ -787,11 +933,11 @@ export function renderFlashcards() {
                 </div>
               </div>
               <div class="flashcard-front-actions">
-                <button class="flashcard-btn-heart" onclick="event.stopPropagation(); flashcardHeart(${cv.id})">
-                  <i data-lucide="heart" class="w-3.5 h-3.5"></i> Tim
+                <button class="flashcard-btn-heart ${getCvHistoryEntry(cv.id).liked ? 'is-active' : ''}" onclick="event.stopPropagation(); flashcardHeart(${cv.id})">
+                  <i data-lucide="heart" class="w-3.5 h-3.5"></i> ${getCvHistoryEntry(cv.id).liked ? 'Đã thích' : 'Tim'}
                 </button>
-                <button class="flashcard-btn-save" onclick="event.stopPropagation(); flashcardSave(${cv.id})">
-                  <i data-lucide="bookmark" class="w-3.5 h-3.5"></i> Lưu trữ
+                <button class="flashcard-btn-save ${getCvHistoryEntry(cv.id).saved ? 'is-active' : ''}" onclick="event.stopPropagation(); flashcardSave(${cv.id})">
+                  <i data-lucide="bookmark" class="w-3.5 h-3.5"></i> ${getCvHistoryEntry(cv.id).saved ? 'Đã lưu' : 'Lưu trữ'}
                 </button>
               </div>
             </div>
@@ -831,7 +977,7 @@ export function renderFlashcards() {
                 <div class="flashcard-back-certs-wrap">${certsHtml}</div>
               </div>
 
-              <button class="flashcard-back-recruit-btn" onclick="event.stopPropagation(); contactCandidate('${cv.name}')">
+              <button class="flashcard-back-recruit-btn" onclick="event.stopPropagation(); contactCandidate(${cv.id})">
                 Tuyển dụng
               </button>
             </div>
@@ -1019,12 +1165,137 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+const CV_HISTORY_STORAGE_KEY = 'vor_cv_history';
+
+function loadCvHistoryMap() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CV_HISTORY_STORAGE_KEY) || '{}');
+    return raw && typeof raw === 'object' ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveCvHistoryMap(map) {
+  localStorage.setItem(CV_HISTORY_STORAGE_KEY, JSON.stringify(map));
+}
+
+export function getCvHistoryEntry(cvId) {
+  const map = loadCvHistoryMap();
+  return map[String(cvId)] || { liked: false, saved: false };
+}
+
+function toggleCvHistoryField(cvId, field) {
+  const map = loadCvHistoryMap();
+  const key = String(cvId);
+  const current = map[key] || { liked: false, saved: false };
+  const next = {
+    liked: field === 'liked' ? !current.liked : Boolean(current.liked),
+    saved: field === 'saved' ? !current.saved : Boolean(current.saved),
+    updatedAt: Date.now()
+  };
+
+  if (!next.liked && !next.saved) {
+    delete map[key];
+  } else {
+    map[key] = next;
+  }
+  saveCvHistoryMap(map);
+  return next;
+}
+
 export function flashcardHeart(cvId) {
-  showToast(STATE.lang === 'vi' ? 'Đã thêm vào danh sách yêu thích! ❤️' : 'Added to favorites! ❤️');
+  const next = toggleCvHistoryField(cvId, 'liked');
+  showToast(
+    next.liked
+      ? (STATE.lang === 'vi' ? 'Đã thích và thêm vào History! ❤️' : 'Liked and added to History! ❤️')
+      : (STATE.lang === 'vi' ? 'Đã bỏ thích khỏi History.' : 'Removed like from History.')
+  );
+  if (currentCvViewMode === 'flashcard') renderFlashcards();
+  renderHistory();
 }
 
 export function flashcardSave(cvId) {
-  showToast(STATE.lang === 'vi' ? 'Đã lưu trữ CV thành công! 📁' : 'CV saved successfully! 📁');
+  const next = toggleCvHistoryField(cvId, 'saved');
+  showToast(
+    next.saved
+      ? (STATE.lang === 'vi' ? 'Đã lưu trữ và thêm vào History! 📁' : 'Saved and added to History! 📁')
+      : (STATE.lang === 'vi' ? 'Đã bỏ lưu trữ khỏi History.' : 'Removed from saved History.')
+  );
+  if (currentCvViewMode === 'flashcard') renderFlashcards();
+  renderHistory();
+}
+
+export function renderHistory() {
+  const container = document.getElementById('history-grid-container');
+  const emptyState = document.getElementById('history-empty-state');
+  const countBadge = document.getElementById('history-count-badge');
+  if (!container) return;
+
+  const map = loadCvHistoryMap();
+  const source = candidatesList.length > 0 ? candidatesList : MOCK_CVS;
+  const entries = Object.entries(map)
+    .filter(([, entry]) => entry && (entry.liked || entry.saved))
+    .sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0))
+    .map(([id, entry]) => {
+      const cv = source.find(item => String(item.id) === String(id));
+      return cv ? { cv, entry } : null;
+    })
+    .filter(Boolean);
+
+  if (countBadge) {
+    countBadge.innerText = `${entries.length} hồ sơ`;
+  }
+
+  if (entries.length === 0) {
+    container.innerHTML = '';
+    if (emptyState) emptyState.classList.remove('hidden');
+    if (window.lucide) window.lucide.createIcons();
+    return;
+  }
+
+  if (emptyState) emptyState.classList.add('hidden');
+
+  container.innerHTML = entries.map(({ cv, entry }) => {
+    const skillsHtml = (cv.skills || []).map(s => `<span class="bg-slate-900/65 text-slate-300 text-[10px] font-semibold px-2 py-0.5 rounded-md border border-slate-800/80">${s}</span>`).join('');
+    const likedBadge = entry.liked ? `<span class="inline-flex items-center gap-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[10px] font-bold px-2.5 py-0.5">Tim thích</span>` : '';
+    const savedBadge = entry.saved ? `<span class="inline-flex items-center gap-1 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] font-bold px-2.5 py-0.5">Lưu trữ</span>` : '';
+
+    return `
+      <article class="glass-card rounded-3xl p-5 shadow-md border border-slate-800/60 flex flex-col justify-between gap-4">
+        <div>
+          <div class="flex flex-wrap gap-1.5 mb-3">${likedBadge}${savedBadge}</div>
+          <div class="flex items-center gap-3.5 mb-3">
+            <img src="${cv.avatar}" class="w-12 h-12 rounded-2xl object-cover shrink-0 border border-cyan-500/20" alt="${cv.name}">
+            <div class="min-w-0">
+              <h3 class="text-sm font-bold text-white truncate">${cv.name}</h3>
+              <p class="text-xs text-slate-400 font-semibold truncate">${cv.university}</p>
+              <p class="text-[10px] text-cyan-400 font-bold uppercase tracking-wider mt-0.5">${cv.major} ✦ GPA: ${cv.gpa.toFixed(2)}</p>
+            </div>
+          </div>
+          <p class="text-xs text-slate-300 leading-relaxed mb-3 line-clamp-3">${cv.bio}</p>
+          <div class="flex flex-wrap gap-1.5">${skillsHtml}</div>
+        </div>
+
+        <div class="pt-3 border-t border-slate-800/40 flex flex-wrap gap-2">
+          <button type="button" onclick="flashcardHeart(${cv.id})" class="flex-1 min-h-[44px] rounded-xl border ${entry.liked ? 'border-rose-500/40 bg-rose-500/15 text-rose-300' : 'border-slate-800 bg-slate-900/30 text-slate-300'} text-xs font-bold px-3 py-2 transition">
+            ${entry.liked ? 'Bỏ thích' : 'Tim'}
+          </button>
+          <button type="button" onclick="flashcardSave(${cv.id})" class="flex-1 min-h-[44px] rounded-xl border ${entry.saved ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300' : 'border-slate-800 bg-slate-900/30 text-slate-300'} text-xs font-bold px-3 py-2 transition">
+            ${entry.saved ? 'Bỏ lưu' : 'Lưu trữ'}
+          </button>
+          <button type="button" onclick="openCvDetail(${cv.id})" class="flex-1 min-h-[44px] rounded-xl border border-slate-800 bg-slate-900/20 hover:border-cyan-500/30 text-slate-200 text-xs font-bold px-3 py-2 transition">
+            Xem CV
+          </button>
+          <button type="button" onclick="contactCandidate(${cv.id})" class="flex-1 min-h-[44px] rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold px-3 py-2 transition">
+            Tuyển dụng
+          </button>
+        </div>
+      </article>
+    `;
+  }).join('');
+
+  if (window.lucide) window.lucide.createIcons();
 }
 
 // Override renderCvs to also update flashcards if in flashcard mode
@@ -1042,3 +1313,7 @@ window.flashcardPrev = flashcardPrev;
 window.toggleFlashcardFlip = toggleFlashcardFlip;
 window.flashcardHeart = flashcardHeart;
 window.flashcardSave = flashcardSave;
+window.renderHistory = renderHistory;
+window.contactCandidate = contactCandidate;
+window.closeRecruitEmailModal = closeRecruitEmailModal;
+window.handleRecruitEmailSubmit = handleRecruitEmailSubmit;

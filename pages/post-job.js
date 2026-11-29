@@ -3,7 +3,7 @@
  * Handles creating new job listings, managing tech tags, and logo uploads.
  */
 
-import { STATE, API_BASE, authHeaders, handleUnauthorized, showToast, switchTab, setFieldError, clearAllErrors } from '../app.js';
+import { STATE, API_BASE, authHeaders, handleUnauthorized, showToast, switchTab, setFieldError, clearAllErrors, t, updateLanguageUI } from '../app.js';
 import { loadJobsFromBackend, resetFiltersWithoutToast } from './jobs.js';
 
 export let formTags = ["React", "Next.js"];
@@ -53,7 +53,7 @@ export function handleJobLogoFileChange(event) {
   if (!file) return;
   
   if (file.size > 2 * 1024 * 1024) {
-    showToast("Kích thước ảnh không được vượt quá 2MB.", "error");
+    showToast(t('post_logo_too_large'), "error");
     return;
   }
   
@@ -78,7 +78,7 @@ export function handleJobLogoFileChange(event) {
       iconEl.classList.add('hidden');
     }
     if (statusText) {
-      statusText.innerHTML = `<span class="text-emerald-400">Chọn logo thành công!</span>`;
+      statusText.innerHTML = `<span class="text-emerald-400">${t('post_logo_success')}</span>`;
     }
   };
   reader.readAsDataURL(file);
@@ -108,49 +108,49 @@ export async function handlePostJobSubmit(event) {
   let isValid = true;
   
   if (!company) {
-    setFieldError('post-comp-name', 'companyError', 'Company Name is required');
+    setFieldError('post-comp-name', 'companyError', t('post_err_company_required'));
     isValid = false;
   } else if (company.length < 2) {
-    setFieldError('post-comp-name', 'companyError', 'Company Name must be at least 2 characters');
+    setFieldError('post-comp-name', 'companyError', t('post_err_company_min'));
     isValid = false;
   }
 
   if (!title) {
-    setFieldError('post-job-title', 'titleError', 'Job Title is required');
+    setFieldError('post-job-title', 'titleError', t('post_err_title_required'));
     isValid = false;
   } else if (title.length < 3) {
-    setFieldError('post-job-title', 'titleError', 'Job Title must be at least 3 characters');
+    setFieldError('post-job-title', 'titleError', t('post_err_title_min'));
     isValid = false;
   }
 
   if (!location) {
-    setFieldError('post-job-location', 'locationError', 'Location is required');
+    setFieldError('post-job-location', 'locationError', t('post_err_location_required'));
     isValid = false;
   } else if (location.length < 2) {
-    setFieldError('post-job-location', 'locationError', 'Location must be at least 2 characters');
+    setFieldError('post-job-location', 'locationError', t('post_err_location_min'));
     isValid = false;
   }
 
   // Validate Salary Range: Must not be empty and must contain at least one digit
   const salaryRegex = /[0-9]/;
   if (!salary) {
-    setFieldError('post-job-salary', 'salaryError', 'Salary representation is required');
+    setFieldError('post-job-salary', 'salaryError', t('post_err_salary_required'));
     isValid = false;
   } else if (!salaryRegex.test(salary)) {
-    setFieldError('post-job-salary', 'salaryError', 'Salary must contain at least one digit (e.g., $100k or $50/hr)');
+    setFieldError('post-job-salary', 'salaryError', t('post_err_salary_digit'));
     isValid = false;
   }
 
   if (!desc) {
-    setFieldError('post-job-desc', 'descriptionError', 'Description is required');
+    setFieldError('post-job-desc', 'descriptionError', t('post_err_desc_required'));
     isValid = false;
   } else if (desc.length < 10) {
-    setFieldError('post-job-desc', 'descriptionError', 'Description must be at least 10 characters');
+    setFieldError('post-job-desc', 'descriptionError', t('post_err_desc_min'));
     isValid = false;
   }
 
   if (!isValid) {
-    showToast("Validation Error: Please check the highlighted fields.", "error");
+    showToast(t('post_err_validation'), "error");
     return;
   }
 
@@ -161,7 +161,7 @@ export async function handlePostJobSubmit(event) {
   const btnSpinner = submitBtn.querySelector('.btn-spinner');
 
   submitBtn.disabled = true;
-  if (btnText) btnText.textContent = 'Publishing...';
+  if (btnText) btnText.textContent = t('post_btn_saving');
   if (btnSpinner) btnSpinner.classList.remove('hidden');
 
   // Setup AbortController for network timeout (8 seconds)
@@ -212,7 +212,7 @@ export async function handlePostJobSubmit(event) {
     if (response.ok) {
       const result = await response.json();
       if (result.success) {
-        showToast(`Listing for "${title}" published successfully!`);
+        showToast(t('post_publish_success').replace('{title}', title));
         
         // Reset form variables
         document.getElementById('post-job-form').reset();
@@ -232,17 +232,17 @@ export async function handlePostJobSubmit(event) {
           iconEl.classList.remove('hidden');
         }
         if (uploadStatus) {
-          uploadStatus.innerText = "Drag and drop logo, or browse";
+          uploadStatus.innerHTML = t('post_logo_status');
         }
 
         // Reset filters so the new job is guaranteed to be visible
         resetFiltersWithoutToast();
 
-        // Refresh jobs from database and switch tab
+        // Refresh jobs from database and close modal
         await loadJobsFromBackend();
-        switchTab('jobs');
+        closePostJobModal();
       } else {
-        showToast(result.message || 'Server rejected the posting.', 'error');
+        showToast(result.message || t('post_err_rejected'), 'error');
       }
     } else if (response.status === 422) {
       // Pydantic validation errors map back to UI
@@ -263,28 +263,145 @@ export async function handlePostJobSubmit(event) {
           else if (fieldName === 'location') setFieldError('post-job-location', 'locationError', msg);
           else if (fieldName === 'description') setFieldError('post-job-desc', 'descriptionError', msg);
         });
-        showToast("Validation Error: Check highlighted fields.", "error");
+        showToast(t('post_err_validation'), "error");
       } else {
-        showToast("Unprocessable data submitted.", "error");
+        showToast(t('post_err_unprocessable'), "error");
       }
     } else {
       const errorData = await response.json().catch(() => ({}));
-      const serverMsg = errorData.detail || 'An unexpected server error occurred.';
+      const serverMsg = errorData.detail || t('post_err_unexpected');
       showToast(serverMsg, 'error');
     }
   } catch (error) {
     clearTimeout(timeoutId);
     if (error.name === 'AbortError') {
-      showToast("Request Timeout: The server took too long to respond. Please try again.", "error");
+      showToast(t('post_err_timeout'), "error");
     } else {
       console.error('Fetch error:', error);
-      showToast("Connection Error: Make sure the FastAPI backend is running.", "error");
+      showToast(t('post_err_connection'), "error");
     }
   } finally {
     // Reset UI loading state
     submitBtn.disabled = false;
-    if (btnText) btnText.textContent = 'Publish Listing';
+    if (btnText) btnText.textContent = t('btn_save_post');
     if (btnSpinner) btnSpinner.classList.add('hidden');
+  }
+}
+
+export function openPostJobModal() {
+  if (!STATE.user.isLoggedIn) {
+    showToast(t('post_login_required'), "error");
+    switchTab('login');
+    return;
+  }
+  const modal = document.getElementById('post-job-modal');
+  if (modal) {
+    modal.classList.remove('hidden');
+    updateLanguageUI();
+    renderFormTags();
+    if (window.lucide) window.lucide.createIcons();
+  }
+}
+
+export function closePostJobModal() {
+  const modal = document.getElementById('post-job-modal');
+  if (modal) {
+    modal.classList.add('hidden');
+  }
+  clearAllErrors();
+}
+
+const FAB_POS_KEY = 'vor_post_fab_pos';
+
+function clampFabPosition(btn, left, top) {
+  const margin = 12;
+  const maxLeft = Math.max(margin, window.innerWidth - btn.offsetWidth - margin);
+  const maxTop = Math.max(margin, window.innerHeight - btn.offsetHeight - margin);
+  return {
+    left: Math.min(Math.max(margin, left), maxLeft),
+    top: Math.min(Math.max(margin, top), maxTop)
+  };
+}
+
+function applyFabPosition(btn, left, top) {
+  const clamped = clampFabPosition(btn, left, top);
+  btn.style.left = `${clamped.left}px`;
+  btn.style.top = `${clamped.top}px`;
+  btn.style.right = 'auto';
+  btn.style.bottom = 'auto';
+  return clamped;
+}
+
+export function initDraggablePostJobFab() {
+  const btn = document.getElementById('open-post-job-btn');
+  if (!btn || btn.dataset.draggableInit === '1') return;
+  btn.dataset.draggableInit = '1';
+
+  try {
+    const saved = JSON.parse(localStorage.getItem(FAB_POS_KEY) || 'null');
+    if (saved && typeof saved.left === 'number' && typeof saved.top === 'number') {
+      applyFabPosition(btn, saved.left, saved.top);
+    }
+  } catch {}
+
+  let isDragging = false;
+  let moved = false;
+  let startX = 0;
+  let startY = 0;
+  let origLeft = 0;
+  let origTop = 0;
+
+  btn.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    isDragging = true;
+    moved = false;
+    const rect = btn.getBoundingClientRect();
+    startX = e.clientX;
+    startY = e.clientY;
+    origLeft = rect.left;
+    origTop = rect.top;
+    if (btn.setPointerCapture) {
+      try { btn.setPointerCapture(e.pointerId); } catch {}
+    }
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!isDragging) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    if (Math.hypot(dx, dy) >= 6) {
+      moved = true;
+    }
+    if (moved) {
+      applyFabPosition(btn, origLeft + dx, origTop + dy);
+    }
+  });
+
+  const endDrag = () => {
+    if (!isDragging) return;
+    isDragging = false;
+    if (moved) {
+      const rect = btn.getBoundingClientRect();
+      localStorage.setItem(FAB_POS_KEY, JSON.stringify({ left: rect.left, top: rect.top }));
+    } else {
+      openPostJobModal();
+    }
+  };
+
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', () => { isDragging = false; });
+  window.addEventListener('resize', () => {
+    if (btn.style.left && btn.style.top) {
+      applyFabPosition(btn, parseFloat(btn.style.left), parseFloat(btn.style.top));
+    }
+  });
+}
+
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initDraggablePostJobFab);
+  } else {
+    initDraggablePostJobFab();
   }
 }
 
@@ -295,3 +412,5 @@ window.renderFormTags = renderFormTags;
 window.changeJobLogo = changeJobLogo;
 window.handleJobLogoFileChange = handleJobLogoFileChange;
 window.handlePostJobSubmit = handlePostJobSubmit;
+window.openPostJobModal = openPostJobModal;
+window.closePostJobModal = closePostJobModal;

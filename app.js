@@ -22,11 +22,36 @@ export const BASE_URL = getBackendOrigin();
 export const API_BASE = `${BASE_URL}/api/v1`;
 export const BACKEND_HOST = new URL(BASE_URL).host;
 
-// Load session from localStorage (require a valid JWT token to stay logged in)
+export const ACCOUNT_ROLES = {
+  ADMIN: 'admin',
+  BUSINESS: 'business'
+};
+
+/**
+ * Normalize any user role to the two supported portal roles: 'admin' or 'business'.
+ */
+export function normalizeAccountRole(role) {
+  return String(role || '').trim().toLowerCase() === ACCOUNT_ROLES.ADMIN
+    ? ACCOUNT_ROLES.ADMIN
+    : ACCOUNT_ROLES.BUSINESS;
+}
+
+export function getRoleDisplayLabel(role) {
+  const normalized = normalizeAccountRole(role);
+  if (normalized === ACCOUNT_ROLES.ADMIN) return 'Admin';
+  return STATE.lang === 'vi' ? 'Doanh nghiệp' : 'Business';
+}
+
+// Load session from localStorage (require a valid token to stay logged in)
 const savedToken = localStorage.getItem('recruiter_token') || '';
 const savedUser = savedToken ? localStorage.getItem('user') : null;
-const initialUser = savedUser ? JSON.parse(savedUser) : {
+const parsedSavedUser = savedUser ? JSON.parse(savedUser) : null;
+if (parsedSavedUser) {
+  parsedSavedUser.role = normalizeAccountRole(parsedSavedUser.role);
+}
+const initialUser = parsedSavedUser || {
   isLoggedIn: false,
+  role: ACCOUNT_ROLES.BUSINESS,
   name: "",
   title: "",
   email: "",
@@ -144,16 +169,14 @@ export const TRANSLATIONS = {
     cv_show_filters: "Hiện bộ lọc",
 
     // Header & Navigation
-    nav_jobs: "Việc làm",
-    nav_post_job: "Đăng tuyển dụng",
+    nav_history: "History",
+    nav_jobs: "Quản lý tin",
     nav_applicants: "Quản lý ứng viên",
-    nav_chat: "Thảo luận",
     nav_profile: "Hồ sơ công ty",
-    nav_jobs_mobile: "Tìm việc làm",
-    nav_post_job_mobile: "Đăng tuyển dụng",
+    nav_history_mobile: "History",
+    nav_jobs_mobile: "Quản lý tin",
     nav_applicants_mobile: "Quản lý ứng viên",
     nav_profile_mobile: "Hồ sơ công ty",
-    nav_chat_mobile: "Thảo luận",
     
     // Auth Nav & Actions
     btn_signin: "Đăng nhập",
@@ -215,8 +238,8 @@ export const TRANSLATIONS = {
     detail_experience_value: "Cấp bậc Senior (5+ năm)",
     
     // Post Job Form
-    post_title: "Đăng tuyển vị trí Công nghệ",
-    post_subtitle: "Tìm kiếm tài năng kỹ thuật hàng đầu với quy trình tuyển dụng tinh gọn",
+    post_title: "Đăng tin",
+    post_subtitle: "Tạo và quản lý tin đăng tuyển của doanh nghiệp",
     post_sec1: "1. Hồ sơ doanh nghiệp",
     post_company_name: "Tên doanh nghiệp",
     post_website: "Đường dẫn Website",
@@ -226,6 +249,9 @@ export const TRANSLATIONS = {
     post_sec2: "2. Chi tiết công việc",
     post_job_title: "Tiêu đề công việc",
     post_job_type: "Hình thức làm việc",
+    post_type_fulltime: "Toàn thời gian (Full-Time)",
+    post_type_contract: "Hợp đồng (Contract)",
+    post_type_parttime: "Bán thời gian (Part-Time)",
     post_job_location: "Địa điểm",
     post_job_salary: "Mức lương ($ / Năm)",
     post_job_gpa: "Điểm GPA tối thiểu",
@@ -233,8 +259,72 @@ export const TRANSLATIONS = {
     post_job_other: "Yêu cầu khác",
     post_sec3: "3. Công nghệ & Mô tả",
     post_job_tech: "Công nghệ chính (Nhấn Enter để thêm)",
-    post_job_desc: "Mô tả công việc * (Hỗ trợ định dạng Markdown)",
-    btn_cancel: "Hủy bỏ",
+    post_job_desc: "Mô tả công việc <span class=\"required text-cyan-400\">*</span> (Hỗ trợ định dạng Markdown)",
+    post_ph_company: "VD: Vercel",
+    post_ph_website: "https://vercel.com",
+    post_ph_title: "Kỹ sư Frontend Senior",
+    post_ph_location: "Làm việc từ xa, TP.HCM hoặc Hà Nội",
+    post_ph_salary: "VD: $1,500 - $2,500",
+    post_ph_gpa: "VD: 3.0/4.0 hoặc 7.0/10",
+    post_ph_languages: "VD: Tiếng Anh (IELTS 6.0+, TOEIC 650+)",
+    post_ph_other: "VD: Kỹ năng giao tiếp tốt, tin học văn phòng...",
+    post_ph_tag: "VD: Next.js",
+    post_ph_desc: "Mô tả chi tiết công việc, yêu cầu ứng viên và bài toán kỹ thuật...",
+    btn_cancel: "Hủy",
+    btn_save_post: "Lưu tin",
+    post_btn_saving: "Đang lưu...",
+    post_close_title: "Đóng",
+    post_logo_too_large: "Kích thước ảnh không được vượt quá 2MB.",
+    post_logo_success: "Chọn logo thành công!",
+    post_err_company_required: "Vui lòng nhập tên doanh nghiệp",
+    post_err_company_min: "Tên doanh nghiệp phải có ít nhất 2 ký tự",
+    post_err_title_required: "Vui lòng nhập tiêu đề công việc",
+    post_err_title_min: "Tiêu đề công việc phải có ít nhất 3 ký tự",
+    post_err_location_required: "Vui lòng nhập địa điểm làm việc",
+    post_err_location_min: "Địa điểm phải có ít nhất 2 ký tự",
+    post_err_salary_required: "Vui lòng nhập mức lương",
+    post_err_salary_digit: "Mức lương phải chứa ít nhất một chữ số (VD: $1,500)",
+    post_err_desc_required: "Vui lòng nhập mô tả công việc",
+    post_err_desc_min: "Mô tả công việc phải có ít nhất 10 ký tự",
+    post_err_validation: "Lỗi nhập liệu: Vui lòng kiểm tra các trường được đánh dấu.",
+    post_err_timeout: "Hết thời gian chờ: Máy chủ phản hồi quá lâu. Vui lòng thử lại.",
+    post_err_connection: "Lỗi kết nối: Hãy đảm bảo backend FastAPI đang chạy.",
+    post_err_rejected: "Máy chủ từ chối tin đăng.",
+    post_err_unprocessable: "Dữ liệu gửi lên không hợp lệ.",
+    post_err_unexpected: "Đã xảy ra lỗi máy chủ ngoài ý muốn.",
+    post_publish_success: "Đăng tin \"{title}\" thành công!",
+    post_login_required: "Vui lòng đăng nhập tài khoản Doanh nghiệp để đăng tin.",
+
+    // Applicants Management
+    app_title: "Quản lý ứng viên ứng tuyển",
+    app_subtitle: "Danh sách tất cả các sinh viên ứng tuyển từ ứng dụng Desktop",
+    app_export_csv: "Xuất CSV",
+    app_search_placeholder: "Tìm theo tên hoặc email...",
+    app_filter_all_jobs: "Tất cả công việc",
+    app_filter_all_statuses: "Tất cả trạng thái",
+    app_status_applied: "Đã nộp",
+    app_status_reviewing: "Đang duyệt",
+    app_status_interview: "Hẹn phỏng vấn",
+    app_status_accepted: "Nhận việc",
+    app_status_rejected: "Từ chối",
+    app_col_candidate: "Ứng viên",
+    app_col_major_year: "Chuyên ngành / Năm",
+    app_col_position: "Vị trí ứng tuyển",
+    app_col_date: "Ngày nộp",
+    app_col_status: "Trạng thái hồ sơ",
+    app_col_actions: "Hành động",
+    app_loading: "Đang tải danh sách ứng viên...",
+    app_empty: "Không tìm thấy hồ sơ ứng cử nào.",
+    app_anonymous_student: "Sinh viên ẩn danh",
+    app_default_major: "Kỹ thuật Phần mềm",
+    app_year_prefix: "Năm",
+    app_view_details: "Chi tiết ứng viên",
+    app_update_success: "Đã cập nhật trạng thái hồ sơ ứng viên.",
+    app_update_error: "Không thể cập nhật trạng thái.",
+    app_update_conn_error: "Lỗi kết nối khi cập nhật hồ sơ.",
+    app_csv_empty: "Không có dữ liệu ứng viên để xuất.",
+    app_csv_success: "Tải về tệp CSV thành công!",
+    app_csv_headers: ["ID", "Tên Sinh viên", "Email Sinh viên", "Ngành Học", "Năm Học", "Vị trí ứng tuyển", "Ngày nộp", "Trạng thái"],
     btn_publish: "Đăng tuyển",
     btn_publishing: "Đang đăng tuyển...",
     
@@ -286,16 +376,14 @@ export const TRANSLATIONS = {
     cv_show_filters: "Show Filters",
 
     // Header & Navigation
-    nav_jobs: "Jobs",
-    nav_post_job: "Post Job",
+    nav_history: "History",
+    nav_jobs: "Manage Posts",
     nav_applicants: "Applicants",
-    nav_chat: "Discussion",
     nav_profile: "Company Profile",
-    nav_jobs_mobile: "Find Jobs",
-    nav_post_job_mobile: "Post Job",
+    nav_history_mobile: "History",
+    nav_jobs_mobile: "Manage Posts",
     nav_applicants_mobile: "Manage Applicants",
     nav_profile_mobile: "Company Profile",
-    nav_chat_mobile: "Discussion",
     
     // Auth Nav & Actions
     btn_signin: "Sign In",
@@ -357,8 +445,8 @@ export const TRANSLATIONS = {
     detail_experience_value: "Senior Level (5+ yrs)",
     
     // Post Job Form
-    post_title: "Post a Tech Role",
-    post_subtitle: "Find top-tier engineering talent with our streamlined developer workflow",
+    post_title: "Post Listing",
+    post_subtitle: "Create and manage your company listings",
     post_sec1: "1. Company Profile",
     post_company_name: "Company Name",
     post_website: "Website URL",
@@ -368,6 +456,9 @@ export const TRANSLATIONS = {
     post_sec2: "2. Job Specifications",
     post_job_title: "Job Title",
     post_job_type: "Employment Type",
+    post_type_fulltime: "Full-Time",
+    post_type_contract: "Contract",
+    post_type_parttime: "Part-Time",
     post_job_location: "Location",
     post_job_salary: "Salary Range ($ / Year)",
     post_job_gpa: "Minimum GPA",
@@ -375,8 +466,72 @@ export const TRANSLATIONS = {
     post_job_other: "Other requirements",
     post_sec3: "3. Stack & Description",
     post_job_tech: "Key Technologies (Press Enter to add tag)",
-    post_job_desc: "Job Description * (Rich Markdown Preview supported)",
+    post_job_desc: "Job Description <span class=\"required text-cyan-400\">*</span> (Rich Markdown Preview supported)",
+    post_ph_company: "e.g. Vercel",
+    post_ph_website: "https://vercel.com",
+    post_ph_title: "Senior Frontend Architect",
+    post_ph_location: "Remote, SF, or New York",
+    post_ph_salary: "e.g. $130,000 - $160,000",
+    post_ph_gpa: "e.g. 3.0/4.0 or 7.0/10",
+    post_ph_languages: "e.g. English (IELTS 6.0+, TOEIC 650+)",
+    post_ph_other: "e.g. Strong communication skills, office tools...",
+    post_ph_tag: "e.g. Next.js",
+    post_ph_desc: "Specify job role details, ideal candidate profile, and technical challenges to solve...",
     btn_cancel: "Cancel",
+    btn_save_post: "Save Listing",
+    post_btn_saving: "Saving...",
+    post_close_title: "Close",
+    post_logo_too_large: "Image size must not exceed 2MB.",
+    post_logo_success: "Logo selected successfully!",
+    post_err_company_required: "Company Name is required",
+    post_err_company_min: "Company Name must be at least 2 characters",
+    post_err_title_required: "Job Title is required",
+    post_err_title_min: "Job Title must be at least 3 characters",
+    post_err_location_required: "Location is required",
+    post_err_location_min: "Location must be at least 2 characters",
+    post_err_salary_required: "Salary range is required",
+    post_err_salary_digit: "Salary must contain at least one digit (e.g., $100k or $50/hr)",
+    post_err_desc_required: "Description is required",
+    post_err_desc_min: "Description must be at least 10 characters",
+    post_err_validation: "Validation Error: Please check the highlighted fields.",
+    post_err_timeout: "Request Timeout: The server took too long to respond. Please try again.",
+    post_err_connection: "Connection Error: Make sure the FastAPI backend is running.",
+    post_err_rejected: "Server rejected the posting.",
+    post_err_unprocessable: "Unprocessable data submitted.",
+    post_err_unexpected: "An unexpected server error occurred.",
+    post_publish_success: "Listing for \"{title}\" published successfully!",
+    post_login_required: "Please sign in with a Business account to post a listing.",
+
+    // Applicants Management
+    app_title: "Manage Applicants",
+    app_subtitle: "List of all candidates who applied from the Desktop app",
+    app_export_csv: "Export CSV",
+    app_search_placeholder: "Search by name or email...",
+    app_filter_all_jobs: "All Jobs",
+    app_filter_all_statuses: "All Statuses",
+    app_status_applied: "Applied",
+    app_status_reviewing: "Reviewing",
+    app_status_interview: "Interview",
+    app_status_accepted: "Accepted",
+    app_status_rejected: "Rejected",
+    app_col_candidate: "Candidate",
+    app_col_major_year: "Major / Year",
+    app_col_position: "Applied Position",
+    app_col_date: "Applied Date",
+    app_col_status: "Status",
+    app_col_actions: "Actions",
+    app_loading: "Loading applicants...",
+    app_empty: "No applicant records found.",
+    app_anonymous_student: "Anonymous Candidate",
+    app_default_major: "Software Engineering",
+    app_year_prefix: "Year",
+    app_view_details: "Applicant details",
+    app_update_success: "Applicant status updated successfully.",
+    app_update_error: "Unable to update status.",
+    app_update_conn_error: "Connection error while updating applicant.",
+    app_csv_empty: "No applicant data to export.",
+    app_csv_success: "CSV exported successfully!",
+    app_csv_headers: ["ID", "Candidate Name", "Candidate Email", "Major", "Year", "Applied Position", "Applied Date", "Status"],
     btn_publish: "Publish Listing",
     btn_publishing: "Publishing...",
     
@@ -430,7 +585,16 @@ export function updateLanguageUI() {
     }
   });
 
-  // 2. Translate placeholders
+  // Translate placeholders
+  const placeholderElements = document.querySelectorAll('[data-i18n-placeholder]');
+  placeholderElements.forEach(el => {
+    const key = el.getAttribute('data-i18n-placeholder');
+    if (dict[key]) {
+      el.setAttribute('placeholder', dict[key]);
+    }
+  });
+
+  // 2. Translate legacy search placeholders
   const searchKeyword = document.getElementById('search-keyword');
   if (searchKeyword) {
     searchKeyword.placeholder = dict.search_keyword_placeholder;
@@ -465,9 +629,11 @@ export function toggleLanguage() {
   // Trigger update across UI
   updateLanguageUI();
   
-  // Reload jobs to update job status badges and lists
+  // Reload jobs, CVs, and applicants to update badges and lists
   if (window.renderJobs) window.renderJobs();
   if (window.renderCvs) window.renderCvs();
+  if (window.populateJobFilterDropdown) window.populateJobFilterDropdown();
+  if (window.renderApplicantsTable) window.renderApplicantsTable();
   if (STATE.activeTab === 'job-detail' && STATE.activeJobId && window.renderJobDetail) {
     window.renderJobDetail(STATE.activeJobId);
   }
@@ -524,7 +690,12 @@ export function showToast(message, type = 'success', applicant = null) {
     };
   }
 
-  toast.className = `glass-card border px-4 py-3 rounded-xl flex items-center gap-2.5 shadow-lg transform transition-all duration-300 translate-y-2 opacity-0 pointer-events-auto ${typeStyle}${clickClass}`;
+  // Keep toast stack compact so rapid toggles never cover content
+  while (container.children.length >= 2) {
+    container.firstElementChild.remove();
+  }
+
+  toast.className = `glass-card border px-4 py-3 rounded-xl flex items-center gap-2.5 shadow-lg transform transition-all duration-200 translate-y-2 opacity-0 pointer-events-auto ${typeStyle}${clickClass}`;
   toast.innerHTML = `
     <i data-lucide="${icon}" class="w-4 h-4 shrink-0"></i>
     <p class="text-xs font-semibold">${message}</p>
@@ -535,14 +706,14 @@ export function showToast(message, type = 'success', applicant = null) {
 
   setTimeout(() => {
     toast.classList.remove('translate-y-2', 'opacity-0');
-  }, 50);
+  }, 20);
 
   setTimeout(() => {
     toast.classList.add('translate-y-[-10px]', 'opacity-0');
     setTimeout(() => {
       toast.remove();
-    }, 300);
-  }, 12000);
+    }, 200);
+  }, 900);
 }
 
 export function setFieldError(inputId, errorId, message) {
@@ -571,26 +742,30 @@ export function syncAuthNav() {
   const guestNav = document.getElementById('auth-nav-guest');
   const userNav = document.getElementById('auth-nav-user');
   const recruiterLinks = document.querySelectorAll('.recruiter-link');
-  
-  if (STATE.user.isLoggedIn) {
+  const role = normalizeAccountRole(STATE.user.role);
+  const hasPortalAccess = STATE.user.isLoggedIn && (role === ACCOUNT_ROLES.ADMIN || role === ACCOUNT_ROLES.BUSINESS);
+
+  if (hasPortalAccess) {
     if (guestNav) guestNav.classList.add('hidden');
     if (userNav) userNav.classList.remove('hidden');
-    
+
     const navUsername = document.getElementById('navbar-username');
     const navAvatar = document.getElementById('navbar-avatar');
     const navDropdownEmail = document.getElementById('navbar-dropdown-email');
-    
+    const navDropdownRole = document.getElementById('navbar-dropdown-role');
+
     if (navUsername) navUsername.innerText = STATE.user.name;
     if (navAvatar) navAvatar.src = STATE.user.avatar;
     if (navDropdownEmail) navDropdownEmail.innerText = STATE.user.email;
-    
-    // Show recruiter-specific navigation tabs
+    if (navDropdownRole) navDropdownRole.innerText = getRoleDisplayLabel(role);
+
+    // Both Admin and Business (Doanh nghiệp) accounts can access all portal features
     recruiterLinks.forEach(link => link.classList.remove('hidden'));
   } else {
     if (guestNav) guestNav.classList.remove('hidden');
     if (userNav) userNav.classList.add('hidden');
-    
-    // Hide recruiter-specific navigation tabs
+
+    // Hide portal-specific navigation tabs when signed out
     recruiterLinks.forEach(link => link.classList.add('hidden'));
   }
 }
@@ -628,8 +803,10 @@ window.addEventListener('click', (e) => {
 
 // ==================== ROUTING SYSTEM (Tab switcher) ====================
 export function switchTab(tabName, additionalParams = {}) {
-  // Authorization check
-  if ((tabName === 'profile' || tabName === 'post-job' || tabName === 'applicants') && !STATE.user.isLoggedIn) {
+  // Authorization check: only Admin and Business (Doanh nghiệp) accounts exist and can access portal features
+  const role = normalizeAccountRole(STATE.user.role);
+  const hasPortalAccess = STATE.user.isLoggedIn && (role === ACCOUNT_ROLES.ADMIN || role === ACCOUNT_ROLES.BUSINESS);
+  if ((tabName === 'profile' || tabName === 'applicants') && !hasPortalAccess) {
     showToast("Vui lòng đăng ký/đăng nhập tài khoản Doanh nghiệp để truy cập trang này.", "error");
     switchTab('login');
     return;
@@ -638,7 +815,7 @@ export function switchTab(tabName, additionalParams = {}) {
   STATE.activeTab = tabName;
   
   // Update UI active views
-  const views = ['cvs', 'jobs', 'job-detail', 'login', 'register', 'post-job', 'profile', 'chat', 'applicants'];
+  const views = ['cvs', 'history', 'jobs', 'job-detail', 'login', 'register', 'profile', 'applicants'];
   views.forEach(v => {
     const el = document.getElementById(`view-${v}`);
     if (el) {
@@ -653,7 +830,7 @@ export function switchTab(tabName, additionalParams = {}) {
   });
 
   // Update Nav Link Highlights
-  const navLinks = ['cvs', 'jobs', 'post-job', 'applicants', 'chat'];
+  const navLinks = ['cvs', 'history', 'jobs', 'applicants'];
   navLinks.forEach(link => {
     const el = document.getElementById(`nav-${link}`);
     if (el) {
@@ -689,6 +866,20 @@ export function switchTab(tabName, additionalParams = {}) {
 
   if (tabName === 'cvs') {
     if (window.initCvsView) window.initCvsView();
+  }
+
+  if (tabName === 'history') {
+    if (window.renderHistory) window.renderHistory();
+  }
+
+  // Show floating '+' button only on Quản lý tin ('jobs') tab
+  const postJobFab = document.getElementById('open-post-job-btn');
+  if (postJobFab) {
+    if (tabName === 'jobs') {
+      postJobFab.classList.remove('hidden');
+    } else {
+      postJobFab.classList.add('hidden');
+    }
   }
 
   window.scrollTo({ top: 0, behavior: 'smooth' });

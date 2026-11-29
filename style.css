@@ -1092,3 +1092,65 @@ html:not(.dark) .flashcard-back-skills-wrap span {
   border-color: #cbd5e1 !important;
   color: #334155 !important;
 }
+
+/* ---- ACTIVE HISTORY STATES ---- */
+.flashcard-btn-heart.is-active {
+  background: rgba(244, 63, 94, 0.2);
+  border-color: rgba(244, 63, 94, 0.55);
+  color: #fda4af;
+}
+
+.flashcard-btn-save.is-active {
+  background: rgba(34, 211, 238, 0.2);
+  border-color: rgba(34, 211, 238, 0.55);
+  color: #67e8f9;
+}
+
+/* ---- MOBILE & TABLET RESPONSIVE SYNC (Android, iOS, iPad) ---- */
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (max-width: 1023px) {
+  .flashcard-stage {
+    max-width: 100%;
+    padding-inline: 0.75rem;
+  }
+
+  .flashcard-nav-prev {
+    left: 0.25rem;
+    z-index: 25;
+  }
+
+  .flashcard-nav-next {
+    right: 0.25rem;
+    z-index: 25;
+  }
+}
+
+@media (max-width: 640px) {
+  .flashcard-btn-heart,
+  .flashcard-btn-save,
+  .flashcard-back-recruit-btn {
+    min-height: 44px;
+  }
+
+  .flashcard-stack {
+    height: auto;
+    min-height: 460px;
+  }
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  #post-job-modal > div,
+  #recruit-email-modal > div {
+    max-height: 92vh;
+  }
+
+  .flashcard-stack {
+    min-height: 420px;
+  }
+}
