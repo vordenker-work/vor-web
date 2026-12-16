@@ -50,8 +50,9 @@ The same PRG + CSRF flow applies to `POST /jobs/{id}/edit`, `POST /jobs/{id}/sta
 Start the isolated development backend and PostgreSQL database from `vor-backend-main`:
 ```bash
 cd ../vor-backend-main
-docker compose -f docker-compose.dev.yaml up -d --build
-docker compose -f docker-compose.dev.yaml exec backend alembic -c /app/alembic.ini upgrade head
+docker compose -f docker-compose.dev.yaml build backend
+docker compose -f docker-compose.dev.yaml run --rm backend alembic -c /app/alembic.ini upgrade head
+docker compose -f docker-compose.dev.yaml up -d backend
 ```
 
 Start `vor-web` on the shared `vor-fp2-net` Docker network (passing `APP_SECURE_COOKIES=false` only for plain-HTTP `127.0.0.1:8081` local testing):
