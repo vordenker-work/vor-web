@@ -198,6 +198,9 @@ $selectedId = is_array($selectedDetail ?? null) ? (int) ($selectedDetail['applic
                   <?= View::e((string) ($req['label'] ?? '')) ?>
                 </span>
                 <span class="req-evidence req-<?= View::e($reqStatus) ?>">
+                  <?= match ($reqStatus) {
+                      'meets' => 'Đạt', 'below' => 'Chưa đạt', 'review' => 'Cần xem xét', default => 'Chưa rõ',
+                  } ?> ·
                   <?= View::e((string) ($req['evidence'] ?? '')) ?>
                 </span>
               <?php endforeach; ?>

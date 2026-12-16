@@ -182,12 +182,15 @@ final class View
         }
 
         $formatted = number_format($candidateGpa, 2, ',', '.') . ' / 4,0';
-        if ($threshold === null) {
+        if ($threshold === null || $candidateGpa > 4.0) {
+            if ($candidateGpa > 4.0) {
+                $formatted = (string) $candidateGpa;
+            }
             return ['label' => $label, 'status' => 'review', 'evidence' => $formatted];
         }
 
         return [
-            'label' => 'GPA từ ' . number_format($threshold, 1, ',', '.'),
+            'label' => $label,
             'status' => $candidateGpa >= $threshold ? 'meets' : 'below',
             'evidence' => $formatted,
         ];
@@ -195,7 +198,8 @@ final class View
 
     private static function parseGpaScale4(string $raw): ?float
     {
-        if (!preg_match('/(\d+(?:[.,]\d+)?)/', $raw, $matches)) {
+        // Bare thresholds are on the four-point scale specified on the vacancy form.
+        if (!preg_match('~^(?:GPA\s*)?(?:(?:>=|≥|từ)\s*)?(\d(?:[.,]\d{1,2})?)(?:\s*/\s*4(?:[.,]0+)?)?\+?$~iu', $raw, $matches)) {
             return null;
         }
         $value = (float) str_replace(',', '.', $matches[1]);
@@ -213,28 +217,30 @@ final class View
             return ['label' => $jobLanguages, 'status' => 'unknown', 'evidence' => 'Chưa có thông tin'];
         }
 
-        foreach (['IELTS', 'TOEIC'] as $exam) {
-            $reqScore = self::extractExamScore($jobLanguages, $exam);
-            $candScore = self::extractExamScore($candidateLanguages, $exam);
-            if ($reqScore !== null && $candScore !== null) {
-                return [
-                    'label' => $jobLanguages,
-                    'status' => $candScore >= $reqScore ? 'meets' : 'below',
-                    'evidence' => $candidateLanguages,
-                ];
-            }
+        $required = self::parseExam($jobLanguages, true);
+        $candidate = self::parseExam($candidateLanguages, false);
+        $status = 'review';
+        if ($required && $candidate && $required['exam'] === $candidate['exam']) {
+            $status = $candidate['score'] >= $required['score'] ? 'meets' : 'below';
         }
-
-        return ['label' => $jobLanguages, 'status' => 'review', 'evidence' => $candidateLanguages];
+        return ['label' => $jobLanguages, 'status' => $status, 'evidence' => $candidateLanguages];
     }
 
-    private static function extractExamScore(string $text, string $exam): ?float
+    private static function parseExam(string $text, bool $requirement): ?array
     {
-        $pattern = '/' . preg_quote($exam, '/') . '\s*(?:>=|từ|:)?\s*(\d+(?:[.,]\d+)?)/iu';
+        // Only a single complete score is comparable; compound criteria need human review.
+        $pattern = $requirement
+            ? '/^(IELTS|TOEIC)\s*(?:>=|≥|từ|:)?\s*(\d{1,3}(?:[.,]\d)?)\+?$/iu'
+            : '/^(IELTS|TOEIC)\s*:?\s*(\d{1,3}(?:[.,]\d)?)$/iu';
         if (!preg_match($pattern, $text, $matches)) {
             return null;
         }
-        return (float) str_replace(',', '.', $matches[1]);
+        $exam = strtoupper($matches[1]);
+        $score = (float) str_replace(',', '.', $matches[2]);
+        $valid = $exam === 'IELTS'
+            ? $score > 0 && $score <= 9 && floor($score * 2) === $score * 2
+            : $score >= 10 && $score <= 990 && fmod($score, 5) === 0.0;
+        return $valid ? ['exam' => $exam, 'score' => $score] : null;
     }
 
     private static function renderFile(string $path, array $data): string
