@@ -1,11 +1,38 @@
 services:
-  web:
-    build: .
-    container_name: vor-web
-    restart: always
+  php:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    container_name: vor-web-php
+    restart: unless-stopped
     environment:
-      - BACKEND_UPSTREAM=${BACKEND_UPSTREAM:-http://host.docker.internal:8000}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+      - API_BASE_URL=${API_BASE_URL:-http://backend:8000}
+      - APP_SECURE_COOKIES=${APP_SECURE_COOKIES:-true}
+      - API_TIMEOUT_SECONDS=${API_TIMEOUT_SECONDS:-15}
+    volumes:
+      - php_sessions:/tmp/php-sessions
+    networks:
+      - vor-fp2-net
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/nginx/Dockerfile
+    container_name: vor-web-nginx
+    restart: unless-stopped
+    environment:
+      - BACKEND_UPSTREAM=${BACKEND_UPSTREAM:-http://backend:8000}
     ports:
-      - "8081:80"
+      - "127.0.0.1:8081:80"
+    depends_on:
+      - php
+    networks:
+      - vor-fp2-net
+
+volumes:
+  php_sessions:
+
+networks:
+  vor-fp2-net:
+    external: true
+    name: vor-fp2-net

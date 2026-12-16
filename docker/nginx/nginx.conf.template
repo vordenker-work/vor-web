@@ -3,9 +3,7 @@ server {
     server_name _;
 
     client_max_body_size 10m;
-
-    root /usr/share/nginx/html;
-    index index.html;
+    root /var/www/html/public;
 
     location /api/ {
         proxy_pass ${BACKEND_UPSTREAM};
@@ -32,7 +30,22 @@ server {
         proxy_read_timeout 3600s;
     }
 
+    location /assets/ {
+        try_files $uri =404;
+    }
+
     location / {
-        try_files $uri $uri/ /index.html;
+        try_files $uri /index.php?$query_string;
+    }
+
+    location = /index.php {
+        include fastcgi_params;
+        fastcgi_pass php:9000;
+        fastcgi_param SCRIPT_FILENAME /var/www/html/public/index.php;
+        fastcgi_param HTTP_X_FORWARDED_PROTO $http_x_forwarded_proto;
+    }
+
+    location ~ \.php$ {
+        return 404;
     }
 }
