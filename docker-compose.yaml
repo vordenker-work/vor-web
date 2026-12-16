@@ -35,4 +35,4 @@ volumes:
 networks:
   vor-fp2-net:
     external: true
-    name: vor-fp2-net
+    name: ${FP2_NETWORK:-vor-fp2-net}

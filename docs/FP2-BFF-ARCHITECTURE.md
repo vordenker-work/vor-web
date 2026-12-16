@@ -61,3 +61,15 @@ APP_SECURE_COOKIES=false docker compose up -d --build
 ```
 
 Open `http://127.0.0.1:8081/login`. Keep `APP_SECURE_COOKIES=true` (the default) behind HTTPS in production.
+
+## 5. Evidence and consent
+
+AppKit's CV Builder syncs the student's projects. The application confirmation
+offers an unchecked attachment option when a saved CV exists. Publication is
+independent of submission. The workspace uses only the submitted snapshot.
+An application without an attachment stays that way on a retry.
+
+The vacancy form defines bare GPA thresholds on a four-point scale. Other scales,
+ambiguous text and compound language requirements are shown for human review.
+Only single, comparable IELTS or TOEIC scores receive an automatic comparison.
+Missing evidence remains unknown. No assessment changes the application status.

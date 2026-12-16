@@ -1,0 +1,12 @@
+services:
+  db:
+    container_name: !reset null
+    ports: !reset []
+    volumes: !override
+      - test_data:/var/lib/postgresql/data
+  backend:
+    container_name: !reset null
+    ports: !reset []
+
+volumes:
+  test_data:

@@ -1,29 +1,26 @@
 # Vor Web — Recruiter & Candidate Marketplace Portal
 
-Static vanilla HTML/Tailwind/ES-module web frontend served via Nginx. Proxies `/api/*`, `/health`, and `/ws` directly to `vor-backend`.
+Server-rendered PHP 8.3 recruiter portal behind Nginx. PHP calls FastAPI over the shared Docker network and keeps tokens in server-side sessions. Nginx also proxies `/api/`, `/health` and `/ws` for desktop clients.
 
 ## Running with Docker
 
-```bash
-docker compose up --build -d
-```
-
-Listens on port `8081` by default (leaving `8080` free for `vordenker-portfolio`).
-
-To point at a non-default backend upstream:
+Start the [development backend and migrations](docs/FP2-BFF-ARCHITECTURE.md#4-isolated-local-development) first. For plain HTTP on this machine:
 
 ```bash
-BACKEND_UPSTREAM=http://127.0.0.1:8000 docker compose up --build -d
+APP_SECURE_COOKIES=false docker compose up --build -d
 ```
 
-## Cloudflare Tunnel (`vordenker.work`)
+Open `http://127.0.0.1:8081/login`. Behind HTTPS keep secure cookies enabled. Set `FP2_NETWORK` to the same external network as the production backend and use a separate network from development.
 
-Point a subdomain (e.g. `vor.vordenker.work`) to `http://127.0.0.1:8081`. Because Nginx reverse-proxies `/api/` and `/ws` on the same origin, HTTPS and WSS work automatically with zero CORS issues.
+## Verify the workflow
 
-## Local Dev Override
+With Docker Compose 2.24.4+ and `uv`, run from this checkout:
 
-If opening locally without Nginx (e.g. VS Code Live Server on `:5500`), API requests default to `http://127.0.0.1:8000`. You can also override the API base in browser DevTools:
-
-```js
-localStorage.setItem('vor_api_url', 'http://100.68.27.101:8000')
+```bash
+uv run tests/verify_e2e.py ../vor-backend-main
 ```
+
+This builds the two Compose projects with unique test names, temporary volumes and
+a random loopback port. It runs the PHP requirement checks, then submits forms
+without JavaScript, including two recruiters and applications with and without a
+CV. The script removes its own test resources on exit. No running dev stack is needed.
