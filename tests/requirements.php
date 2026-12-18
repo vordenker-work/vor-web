@@ -26,4 +26,16 @@ foreach ($cases as [$field, $requirement, $evidence, $expected]) {
         throw new RuntimeException("Unexpected assessment of $requirement against $evidence: " . json_encode($rows));
     }
 }
-echo count($cases) . " requirement checks passed\n";
+
+$labelChecks = [
+    ['GPA ≥ 3,25 / 4', 'GPA ≥ 3,25 / 4'],
+    ['3.5/4.0', 'GPA 3.5/4.0'],
+];
+foreach ($labelChecks as [$requirement, $expectedLabel]) {
+    $rows = View::evaluateRequirements(['gpa' => $requirement], ['gpa' => 3.5]);
+    if (count($rows) !== 1 || $rows[0]['label'] !== $expectedLabel) {
+        throw new RuntimeException("Unexpected label for $requirement: " . json_encode($rows));
+    }
+}
+
+echo (count($cases) + count($labelChecks)) . " requirement checks passed\n";

@@ -167,7 +167,7 @@ final class View
 
     private static function evaluateGpa(string $jobGpa, ?array $cvSnapshot): array
     {
-        $label = 'GPA ' . $jobGpa;
+        $label = preg_match('/^gpa\b/i', $jobGpa) === 1 ? $jobGpa : 'GPA ' . $jobGpa;
         if ($cvSnapshot === null) {
             return ['label' => $label, 'status' => 'unknown', 'evidence' => 'Chưa có CV'];
         }
