@@ -4,8 +4,7 @@ $jobId = (int) ($job['id'] ?? 0);
 $isActive = (($job['status'] ?? 'active') === 'active');
 $jobSkills = isset($job['skills']) && is_array($job['skills']) ? $job['skills'] : [];
 $statuses = View::applicationStatuses();
-$filterQs = (string) ($filterQueryString ?? '');
-$selectedId = is_array($selectedDetail ?? null) ? (int) ($selectedDetail['application_id'] ?? 0) : 0;
+$searchHint = $discovery ? 'Tìm theo tên, ngành, trường hoặc kỹ năng' : 'Tìm theo tên, ngành hoặc email';
 ?>
 <div class="job spread">
   <div>
@@ -41,7 +40,7 @@ $selectedId = is_array($selectedDetail ?? null) ? (int) ($selectedDetail['applic
           <dt>Kỹ năng</dt><dd><?= View::e(implode(', ', $jobSkills)) ?></dd>
         <?php endif; ?>
         <?php if (!empty($job['gpa'])): ?>
-          <dt>GPA</dt><dd><?= View::e((string) $job['gpa']) ?></dd>
+          <dt>Điểm trung bình</dt><dd><?= View::e((string) $job['gpa']) ?></dd>
         <?php endif; ?>
         <?php if (!empty($job['languages'])): ?>
           <dt>Ngoại ngữ</dt><dd><?= View::e((string) $job['languages']) ?></dd>
@@ -54,195 +53,121 @@ $selectedId = is_array($selectedDetail ?? null) ? (int) ($selectedDetail['applic
   </div>
 </details>
 
-<div class="section-bar line">
-  <span class="tab-active">Đơn ứng tuyển <b><?= (int) ($allCount ?? 0) ?></b></span>
-  <span class="quiet tab-meta">
-    Mới: <?= (int) ($job['new_applications'] ?? 0) ?>
-    · Phỏng vấn: <?= (int) ($job['interview_count'] ?? 0) ?>
-  </span>
-</div>
+<nav class="section-bar line" aria-label="Hồ sơ theo tin tuyển dụng">
+  <a href="/jobs/<?= $jobId ?>" <?= !$discovery ? 'aria-current="page"' : '' ?>>
+    Đơn ứng tuyển <b><?= (int) $job['total_applications'] ?></b>
+  </a>
+  <a href="/jobs/<?= $jobId ?>/matches" <?= $discovery ? 'aria-current="page"' : '' ?>>
+    Tìm ứng viên<?php if ($discovery): ?> <b><?= $allCount ?></b><?php endif; ?>
+  </a>
+  <?php if (!$discovery): ?>
+    <span class="quiet tab-meta">
+      Mới: <?= (int) $job['new_applications'] ?>
+      · Phỏng vấn: <?= (int) $job['interview_count'] ?>
+    </span>
+  <?php endif; ?>
+</nav>
 
-<div class="desk">
-  <section class="queue panel" aria-label="Danh sách đơn ứng tuyển">
-    <form method="get" action="/jobs/<?= $jobId ?>" class="tools line" id="filter-form">
-      <label class="search line">
-        <span class="sr-only">Tìm theo tên, ngành hoặc email</span>
-        <input
-          name="q"
-          type="search"
-          value="<?= View::e((string) ($query ?? '')) ?>"
-          placeholder="Tìm theo tên hoặc ngành"
-        >
-      </label>
-      <select name="status" aria-label="Lọc theo trạng thái" data-auto-submit="true">
-        <option value="">Tất cả trạng thái</option>
-        <?php foreach ($statuses as $code => $label): ?>
-          <option value="<?= View::e($code) ?>" <?= ($statusFilter ?? '') === $code ? 'selected' : '' ?>>
-            <?= View::e($label) ?>
-          </option>
-        <?php endforeach; ?>
-      </select>
-      <button type="submit" class="btn">Lọc</button>
-    </form>
+<?php if ($discovery && $isActive): ?>
+  <p class="quiet discovery-note">Chỉ hiển thị hồ sơ sinh viên đã cho phép tìm kiếm. Thông tin liên hệ được ẩn cho đến khi sinh viên ứng tuyển hoặc chấp nhận lời mời.</p>
+<?php endif; ?>
 
-    <div class="list">
-      <?php if (empty($applications)): ?>
-        <p class="empty">
-          <?= (int) ($allCount ?? 0) === 0
-            ? 'Chưa có sinh viên nào ứng tuyển vào vị trí này.'
-            : 'Không có hồ sơ phù hợp với bộ lọc hiện tại.' ?>
-        </p>
-      <?php else: ?>
-        <?php foreach ($applications as $app): ?>
-          <?php
-            $appId = (int) ($app['application_id'] ?? 0);
-            $name = (string) ($app['student_name'] ?: ($app['student_email'] ?? 'Ứng viên'));
-            $appStatus = (string) ($app['application_status'] ?? 'applied');
-            $isSelected = $appId === $selectedId;
-            $hasCv = !empty($app['has_cv_snapshot']);
-          ?>
-          <a
-            class="person"
-            href="/jobs/<?= $jobId ?>/applications/<?= $appId ?><?= View::e($filterQs) ?>"
-            <?= $isSelected ? 'aria-current="page"' : '' ?>
-          >
-            <span class="initials" style="<?= View::e(View::avatarStyle($appId)) ?>">
-              <?= View::e(View::initials($name)) ?>
-            </span>
-            <span class="summary">
-              <span class="spread">
-                <strong><?= View::e($name) ?></strong>
-                <span class="state status-<?= View::e($appStatus) ?>">
-                  <?= View::e(View::statusLabel($appStatus)) ?>
-                </span>
-              </span>
-              <small>
-                <?= View::e((string) ($app['student_major'] ?: 'Chưa cập nhật ngành')) ?>
-                · Năm <?= (int) ($app['student_year'] ?? 1) ?>
-              </small>
-              <span class="skills"><?= $hasCv ? 'Có CV đính kèm' : 'Chưa có CV' ?></span>
-            </span>
-          </a>
-        <?php endforeach; ?>
-      <?php endif; ?>
-    </div>
-  </section>
-
-  <section class="panel dossier" id="profile" aria-label="Chi tiết hồ sơ">
-    <?php if (!is_array($selectedDetail ?? null)): ?>
-      <div class="empty">Chọn một đơn ứng tuyển ở danh sách bên trái để xem chi tiết.</div>
-    <?php else: ?>
-      <?php
-        $detailName = (string) ($selectedDetail['student_name'] ?: ($selectedDetail['student_email'] ?? 'Ứng viên'));
-        $detailStatus = (string) ($selectedDetail['application_status'] ?? 'applied');
-        $detailAppId = (int) $selectedDetail['application_id'];
-        $totalVisible = count($applications);
-      ?>
-      <div class="bar spread">
-        <a class="line back" href="/jobs/<?= $jobId ?><?= View::e($filterQs) ?>">← Danh sách</a>
-        <span class="quiet">Ứng tuyển <?= View::e(View::formatDateTime((string) ($selectedDetail['applied_at'] ?? ''))) ?></span>
-        <div class="line">
-          <?php if ($currentIndex !== null && $totalVisible > 0): ?>
-            <small><?= ($currentIndex + 1) ?> / <?= $totalVisible ?></small>
-          <?php endif; ?>
-          <?php if ($prevAppId !== null): ?>
-            <a class="btn square" data-nav="prev" aria-label="Hồ sơ trước" href="/jobs/<?= $jobId ?>/applications/<?= (int) $prevAppId ?><?= View::e($filterQs) ?>">←</a>
-          <?php else: ?>
-            <span class="btn square is-disabled" aria-disabled="true">←</span>
-          <?php endif; ?>
-          <?php if ($nextAppId !== null): ?>
-            <a class="btn square" data-nav="next" aria-label="Hồ sơ tiếp theo" href="/jobs/<?= $jobId ?>/applications/<?= (int) $nextAppId ?><?= View::e($filterQs) ?>">→</a>
-          <?php else: ?>
-            <span class="btn square is-disabled" aria-disabled="true">→</span>
-          <?php endif; ?>
-        </div>
-      </div>
-
-      <article>
-        <div class="identity">
-          <span class="initials" style="<?= View::e(View::avatarStyle($detailAppId)) ?>">
-            <?= View::e(View::initials($detailName)) ?>
-          </span>
-          <div>
-            <h2><?= View::e($detailName) ?></h2>
-            <p class="quiet">
-              <?= View::e((string) ($selectedDetail['student_major'] ?: 'Chưa cập nhật ngành')) ?>
-              · Năm <?= (int) ($selectedDetail['student_year'] ?? 1) ?>
-              · <?= View::e((string) ($selectedDetail['student_email'] ?? '')) ?>
-            </p>
-          </div>
-        </div>
-
-        <form method="post" action="/jobs/<?= $jobId ?>/applications/<?= $detailAppId ?>/status" class="status-form line">
-          <input type="hidden" name="_csrf" value="<?= View::e(Session::csrfToken()) ?>">
-          <input type="hidden" name="q" value="<?= View::e((string) ($query ?? '')) ?>">
-          <input type="hidden" name="filter_status" value="<?= View::e((string) ($statusFilter ?? '')) ?>">
-          <label for="application-status" class="quiet">Trạng thái đơn</label>
-          <select id="application-status" name="status">
+<div class="desk<?= $selectedDetail === null ? ' desk-empty' : '' ?>">
+  <section class="queue panel" aria-label="<?= $discovery ? 'Danh sách ứng viên' : 'Danh sách đơn ứng tuyển' ?>">
+    <?php if ($allCount > 0): ?>
+      <form method="get" action="<?= View::e($listUrl) ?>" class="tools line" id="filter-form">
+        <label class="search line">
+          <span class="sr-only"><?= View::e($searchHint) ?></span>
+          <input name="q" type="search" value="<?= View::e($query) ?>" placeholder="<?= View::e($searchHint) ?>">
+        </label>
+        <?php if (!$discovery): ?>
+          <select name="status" aria-label="Lọc theo trạng thái" data-auto-submit="true">
+            <option value="">Tất cả trạng thái</option>
             <?php foreach ($statuses as $code => $label): ?>
-              <option value="<?= View::e($code) ?>" <?= $detailStatus === $code ? 'selected' : '' ?>>
+              <option value="<?= View::e($code) ?>" <?= $statusFilter === $code ? 'selected' : '' ?>>
                 <?= View::e($label) ?>
               </option>
             <?php endforeach; ?>
           </select>
-          <button type="submit" class="btn primary">Cập nhật</button>
-        </form>
-
-        <?php if (!empty($requirements)): ?>
-          <section>
-            <h3>Đối chiếu yêu cầu</h3>
-            <div class="criteria">
-              <?php foreach ($requirements as $req): ?>
-                <?php $reqStatus = (string) ($req['status'] ?? 'unknown'); ?>
-                <span class="req-label req-<?= View::e($reqStatus) ?>">
-                  <?= View::e((string) ($req['label'] ?? '')) ?>
-                </span>
-                <span class="req-evidence req-<?= View::e($reqStatus) ?>">
-                  <?= match ($reqStatus) {
-                      'meets' => 'Đạt', 'below' => 'Chưa đạt', 'review' => 'Cần xem xét', default => 'Chưa rõ',
-                  } ?> ·
-                  <?= View::e((string) ($req['evidence'] ?? '')) ?>
-                </span>
-              <?php endforeach; ?>
-            </div>
-          </section>
         <?php endif; ?>
-
-        <?php if ($cvSnapshot === null): ?>
-          <section>
-            <h3>Hồ sơ CV</h3>
-            <p class="quiet">Chưa có CV được đính kèm với đơn ứng tuyển này.</p>
-          </section>
-        <?php else: ?>
-          <?php if (!empty($cvSnapshot['university'])): ?>
-            <section>
-              <h3>Trường đào tạo</h3>
-              <p><?= View::e((string) $cvSnapshot['university']) ?></p>
-            </section>
-          <?php endif; ?>
-
-          <?php if (!empty($cvSnapshot['skills'])): ?>
-            <section>
-              <h3>Kỹ năng trong CV</h3>
-              <p><?= View::e((string) $cvSnapshot['skills']) ?></p>
-            </section>
-          <?php endif; ?>
-
-          <?php if (!empty($cvSnapshot['projects'])): ?>
-            <section>
-              <h3>Dự án trong CV</h3>
-              <p><?= nl2br(View::e((string) $cvSnapshot['projects'])) ?></p>
-            </section>
-          <?php endif; ?>
-
-          <?php if (!empty($cvSnapshot['bio'])): ?>
-            <section>
-              <h3>Giới thiệu</h3>
-              <p><?= nl2br(View::e((string) $cvSnapshot['bio'])) ?></p>
-            </section>
-          <?php endif; ?>
-        <?php endif; ?>
-      </article>
+        <button type="submit" class="btn">Lọc</button>
+      </form>
     <?php endif; ?>
+
+    <div class="list">
+      <?php if ($items === []): ?>
+        <p class="empty">
+          <?php if ($allCount > 0): ?>
+            Không có hồ sơ phù hợp với bộ lọc hiện tại.
+            <a href="<?= View::e($listUrl) ?>">Xóa bộ lọc</a>
+          <?php elseif (!$discovery): ?>
+            Chưa có sinh viên nào ứng tuyển vào vị trí này.
+          <?php elseif (!$isActive): ?>
+            Tin đã đóng. Mở lại tin để tìm ứng viên.
+          <?php else: ?>
+            Chưa có hồ sơ nào để hiển thị cho tin tuyển dụng này.
+          <?php endif; ?>
+        </p>
+      <?php endif; ?>
+
+      <?php foreach ($items as $id => $item): ?>
+        <?php
+          if ($discovery) {
+              $profile = $item['profile'];
+              $name = $profile['name'];
+              $subtitle = implode(' · ', array_filter([$profile['major'], $profile['university']]));
+              $summary = $profile['skills'];
+          } else {
+              $name = $item['student_name'] ?: $item['student_email'];
+              $subtitle = ($item['student_major'] ?: 'Chưa cập nhật ngành') . ' · Năm ' . (int) $item['student_year'];
+              $summary = $item['has_cv_snapshot'] ? 'Có CV đính kèm' : 'Chưa có CV';
+          }
+        ?>
+        <a
+          class="person"
+          href="<?= View::e($detailBase . $id . $filterQs) ?>"
+          <?= $id === $selectedId ? 'aria-current="page"' : '' ?>
+        >
+          <span class="initials" aria-hidden="true" style="<?= View::e(View::avatarStyle($id)) ?>">
+            <?= View::e(View::initials($name)) ?>
+          </span>
+          <span class="summary">
+            <span class="spread">
+              <strong><?= View::e($name) ?></strong>
+              <?php if (!$discovery): ?>
+                <span class="state status-<?= View::e($item['application_status']) ?>">
+                  <?= View::e(View::statusLabel($item['application_status'])) ?>
+                </span>
+              <?php endif; ?>
+            </span>
+            <?php if ($subtitle !== ''): ?><small><?= View::e($subtitle) ?></small><?php endif; ?>
+            <?php if ($summary !== ''): ?><span class="skills"><?= View::e($summary) ?></span><?php endif; ?>
+          </span>
+        </a>
+      <?php endforeach; ?>
+    </div>
   </section>
+
+  <?php if ($selectedDetail !== null): ?>
+    <section class="panel dossier" id="profile" aria-label="Chi tiết hồ sơ">
+      <div class="bar spread">
+        <a class="line back" href="<?= View::e($listUrl . $filterQs) ?>">← Danh sách</a>
+        <span class="quiet">
+          <?= $discovery ? 'Hồ sơ đã công bố' : 'Ứng tuyển ' . View::e(View::formatDateTime($selectedDetail['applied_at'])) ?>
+        </span>
+        <div class="line">
+          <?php if ($currentIndex !== null): ?>
+            <small><?= $currentIndex + 1 ?> / <?= count($items) ?></small>
+          <?php endif; ?>
+          <?php if ($prevId !== null): ?>
+            <a class="btn square" data-nav="prev" aria-label="Hồ sơ trước" href="<?= View::e($detailBase . $prevId . $filterQs) ?>">←</a>
+          <?php endif; ?>
+          <?php if ($nextId !== null): ?>
+            <a class="btn square" data-nav="next" aria-label="Hồ sơ tiếp theo" href="<?= View::e($detailBase . $nextId . $filterQs) ?>">→</a>
+          <?php endif; ?>
+        </div>
+      </div>
+      <?php require __DIR__ . '/dossier.php'; ?>
+    </section>
+  <?php endif; ?>
 </div>

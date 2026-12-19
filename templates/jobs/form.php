@@ -55,8 +55,9 @@ $errs = is_array($errors ?? null) ? $errors : [];
 
     <div class="field-grid">
       <div class="field">
-        <label for="gpa">Yêu cầu GPA (thang 4,0)</label>
-        <input id="gpa" name="gpa" type="text" value="<?= View::e((string) ($v['gpa'] ?? '')) ?>" placeholder="3.0">
+        <label for="gpa">Yêu cầu GPA</label>
+        <input id="gpa" name="gpa" type="text" value="<?= View::e((string) ($v['gpa'] ?? '')) ?>" placeholder="3,0/4 hoặc 7,5/10" aria-describedby="gpa-hint">
+        <small id="gpa-hint">Nếu không ghi thang điểm, hệ thống dùng thang 4.</small>
       </div>
 
       <div class="field">

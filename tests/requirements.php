@@ -3,39 +3,79 @@
 declare(strict_types=1);
 
 require __DIR__ . '/../src/View.php';
+require __DIR__ . '/../src/Session.php';
 
-$cases = [
-    ['gpa', '3.5/10', 3.3, 'review'],
-    ['gpa', '3.5/4.0', 3.3, 'below'],
-    ['gpa', 'GPA ≥ 3,25 / 4', 3.25, 'meets'],
-    ['gpa', '3.0', 0, 'unknown'],
-    ['gpa', '3.0', 8, 'review'],
-    ['gpa', '3.0 or equivalent', 3.4, 'review'],
-    ['languages', 'IELTS 6.0 + TOEIC 800', 'IELTS 6.5', 'review'],
-    ['languages', 'IELTS 6.0', 'IELTS 6.5, IELTS 5.0', 'review'],
-    ['languages', 'IELTS từ 6,5', 'IELTS 6.5', 'meets'],
-    ['languages', 'TOEIC 800', 'TOEIC: 750', 'below'],
-    ['languages', 'IELTS 6.5', 'TOEIC 850', 'review'],
-    ['languages', 'IELTS 6.5', 'IELTS 16', 'review'],
-    ['languages', 'IELTS 6.5', '', 'unknown'],
-];
-
-foreach ($cases as [$field, $requirement, $evidence, $expected]) {
-    $rows = View::evaluateRequirements([$field => $requirement], [$field => $evidence]);
-    if (count($rows) !== 1 || $rows[0]['status'] !== $expected) {
-        throw new RuntimeException("Unexpected assessment of $requirement against $evidence: " . json_encode($rows));
+function check(bool $ok, string $message): void
+{
+    if (!$ok) {
+        throw new RuntimeException($message);
     }
 }
 
-$labelChecks = [
-    ['GPA ≥ 3,25 / 4', 'GPA ≥ 3,25 / 4'],
-    ['3.5/4.0', 'GPA 3.5/4.0'],
-];
-foreach ($labelChecks as [$requirement, $expectedLabel]) {
-    $rows = View::evaluateRequirements(['gpa' => $requirement], ['gpa' => 3.5]);
-    if (count($rows) !== 1 || $rows[0]['label'] !== $expectedLabel) {
-        throw new RuntimeException("Unexpected label for $requirement: " . json_encode($rows));
-    }
+function renderDossier(bool $discovery, array $requirements): string
+{
+    $cv = [
+        'name' => 'Hoàng <Mai>',
+        'major' => 'Kỹ thuật',
+        'university' => 'Trường A & B',
+        'projects' => '<script>project</script>',
+        'gpa' => 8.5,
+        'gpa_scale' => 10,
+        'email' => 'private@example.com',
+        'avatar' => 'private-image',
+    ];
+    $selectedDetail = [
+        'profile' => $cv,
+        'cv_snapshot' => $cv,
+        'student_name' => $cv['name'],
+        'student_email' => $cv['email'],
+        'student_year' => 2,
+        'student_major' => $cv['major'],
+        'application_status' => 'applied',
+        'requirements' => $requirements,
+    ];
+    $selectedId = 7;
+    $jobId = 2;
+    $statuses = View::applicationStatuses();
+    $query = '" onclick="test';
+    $statusFilter = '';
+    ob_start();
+    require __DIR__ . '/../templates/review/dossier.php';
+    return (string) ob_get_clean();
 }
 
-echo (count($cases) + count($labelChecks)) . " requirement checks passed\n";
+// FastAPI owns the comparisons. Both views must preserve its labels and evidence verbatim.
+$statuses = [
+    'project_evidence' => 'Nêu trong dự án',
+    'self_reported' => 'Tự khai',
+    'meets' => 'Đạt',
+    'below' => 'Chưa đạt',
+    'unknown' => 'Chưa rõ',
+    'review' => 'Cần xem xét',
+];
+$rows = [];
+foreach ($statuses as $status => $label) {
+    $rows[] = [
+        'status' => $status,
+        'label' => $status === 'meets' ? 'GPA ≥ 7,5 / 10' : 'SQL <Test>',
+        'evidence' => 'Dữ liệu <b>"A" & B</b>',
+    ];
+}
+
+foreach ([false, true] as $discovery) {
+    $html = renderDossier($discovery, $rows);
+    foreach ($statuses as $status => $label) {
+        check(str_contains($html, 'req-' . $status . '"'), "Missing class for $status");
+        check(str_contains($html, "<strong>$label</strong>"), "Missing Vietnamese label for $status");
+    }
+    check(substr_count($html, 'GPA ≥ 7,5 / 10') === 1 && !str_contains($html, 'GPA GPA'), 'GPA label changed');
+    check(str_contains($html, 'SQL &lt;Test&gt;'), 'Unsafe criterion');
+    check(str_contains($html, '&lt;b&gt;&quot;A&quot; &amp; B&lt;/b&gt;'), 'Unsafe evidence');
+    check(str_contains($html, 'Hoàng &lt;Mai&gt;') && str_contains($html, 'Trường A &amp; B'), 'Unsafe identity');
+    check(!str_contains($html, '<script>') && !str_contains($html, ' onclick="'), 'Unsafe user input');
+    check(!str_contains($html, 'private-image'), 'Private image exposed');
+    check(str_contains($html, 'private@example.com') === !$discovery, 'Wrong email visibility');
+    check(str_contains($html, '/jobs/2/applications/7/status') === !$discovery, 'Wrong status action');
+}
+
+echo "Applicant and discovery dossiers passed rendering and escaping checks\n";

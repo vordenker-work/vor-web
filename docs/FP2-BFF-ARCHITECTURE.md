@@ -65,12 +65,23 @@ Open `http://127.0.0.1:8081/login`. Keep `APP_SECURE_COOKIES=true` (the default)
 
 ## 5. Evidence and consent
 
-AppKit's CV Builder syncs the student's projects. The application confirmation
-offers an unchecked attachment option when a saved CV exists. Publication is
-independent of submission. The workspace uses only the submitted snapshot.
-An application without an attachment stays that way on a retry.
+The two tabs share the server-rendered list and dossier. Opening **Đơn ứng tuyển**
+at `/jobs/{id}` fetches the recruiter's applications and the selected detail.
+Review uses the snapshot attached at submission. Students may apply privately or
+without a CV. Retrying an application leaves the original attachment unchanged.
 
-The vacancy form defines bare GPA thresholds on a four-point scale. Other scales,
-ambiguous text and compound language requirements are shown for human review.
-Only single, comparable IELTS or TOEIC scores receive an automatic comparison.
-Missing evidence remains unknown. No assessment changes the application status.
+Opening **Tìm ứng viên** at `/jobs/{id}/matches` fetches only
+`GET /api/v1/recruiter/jobs/{id}/matches` and the vacancy summary. FastAPI checks
+ownership and returns approved profiles in evidence order, excluding students who
+already applied. A closed vacancy has no results. The browser's
+`/jobs/{id}/matches/{cv_id}` link resolves against that fresh list on every
+request, so an unpublished profile also disappears from bookmarked links.
+The page hides contact details and offers no status action for a prospect.
+
+For both tabs, FastAPI supplies the requirement labels, statuses and evidence.
+PHP escapes and renders these rows without computing another score. The dossier
+distinguishes project mentions from self-reported skills. GPA comparisons require
+the same scale (4 or 10), with bare vacancy thresholds using 4. Only single,
+comparable IELTS or TOEIC scores receive an automatic comparison. Ambiguous text
+requires review and missing evidence remains unknown. Assessments never change
+the application status.

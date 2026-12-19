@@ -102,6 +102,11 @@ if (preg_match('#^/jobs/(\d+)$#', $path, $matches) && $method === 'GET') {
     exit;
 }
 
+if (preg_match('#^/jobs/(\d+)/matches(?:/(\d+))?$#', $path, $matches) && $method === 'GET') {
+    $applications->workspace((int) $matches[1], isset($matches[2]) ? (int) $matches[2] : null, discovery: true);
+    exit;
+}
+
 if (preg_match('#^/jobs/(\d+)/applications/(\d+)$#', $path, $matches) && $method === 'GET') {
     $applications->workspace((int) $matches[1], (int) $matches[2]);
     exit;

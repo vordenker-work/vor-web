@@ -10,89 +10,81 @@ final class ApplicationsController
     ) {
     }
 
-    public function workspace(int $jobId, ?int $selectedAppId): void
+    public function workspace(int $jobId, ?int $selectedId, bool $discovery = false): void
     {
         $token = $this->requireToken();
-
-        $jobResult = $this->api->get('/api/v1/recruiter/jobs/' . $jobId, $token);
-        if (!$jobResult->isOk()) {
+        header('Cache-Control: private, no-store');
+        $jobPath = '/api/v1/recruiter/jobs/' . $jobId;
+        $jobResult = $this->api->get($jobPath, $token);
+        if (!$jobResult->isOk() || !is_array($jobResult->data)) {
             $this->handleApiError($jobResult);
             return;
         }
-        $job = is_array($jobResult->data) ? $jobResult->data : [];
+        $job = $jobResult->data;
 
-        $appsResult = $this->api->get('/api/v1/recruiter/applications?job_id=' . $jobId, $token);
-        if (!$appsResult->isOk()) {
-            $this->handleApiError($appsResult);
+        $listPath = $discovery ? $jobPath . '/matches' : '/api/v1/recruiter/applications?job_id=' . $jobId;
+        $listResult = $this->api->get($listPath, $token);
+        if (!$listResult->isOk() || !is_array($listResult->data) || !array_is_list($listResult->data)) {
+            $this->handleApiError($listResult);
             return;
         }
-        $allApplications = is_array($appsResult->data) ? $appsResult->data : [];
 
-        $query = trim((string) ($_GET['q'] ?? ''));
-        $statusFilter = trim((string) ($_GET['status'] ?? ''));
-        $validStatuses = array_keys(View::applicationStatuses());
-        if ($statusFilter !== '' && !in_array($statusFilter, $validStatuses, true)) {
+        $query = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
+        $statusFilter = !$discovery && is_string($_GET['status'] ?? null) ? trim($_GET['status']) : '';
+        if (!isset(View::applicationStatuses()[$statusFilter])) {
             $statusFilter = '';
         }
 
-        $filtered = $this->filterApplications($allApplications, $query, $statusFilter);
-        $isReadingMobile = $selectedAppId !== null;
-
-        $targetAppId = $selectedAppId;
-        if ($targetAppId === null && $filtered !== []) {
-            $targetAppId = (int) $filtered[0]['application_id'];
+        // Keep the API order. Only current results for this vacancy can open a dossier.
+        $idKey = $discovery ? 'cv_id' : 'application_id';
+        $items = array_column($listResult->data, null, $idKey);
+        $visible = $this->filterItems($items, $query, $statusFilter, $discovery);
+        $targetId = $selectedId ?? array_key_first($visible);
+        $listUrl = '/jobs/' . $jobId . ($discovery ? '/matches' : '');
+        $filterQs = $this->buildFilterQuery($query, $statusFilter);
+        if ($targetId !== null && !isset($items[$targetId])) {
+            View::render('error.php', [
+                'pageTitle' => 'Không tìm thấy hồ sơ',
+                'statusCode' => 404,
+                'message' => 'Hồ sơ này không còn trong danh sách của tin tuyển dụng.',
+                'backUrl' => $listUrl . $filterQs,
+                'backLabel' => 'Quay lại danh sách',
+            ], 404);
+            return;
         }
 
-        $selectedDetail = null;
-        if ($targetAppId !== null) {
+        $selectedDetail = $items[$targetId] ?? null;
+        if (!$discovery && $targetId !== null) {
             $detailResult = $this->api->get(
-                '/api/v1/recruiter/applications/' . $targetAppId . '?job_id=' . $jobId,
+                '/api/v1/recruiter/applications/' . $targetId . '?job_id=' . $jobId,
                 $token
             );
-            if (!$detailResult->isOk()) {
+            if (!$detailResult->isOk() || !is_array($detailResult->data)) {
                 $this->handleApiError($detailResult);
                 return;
             }
-            $selectedDetail = is_array($detailResult->data) ? $detailResult->data : null;
+            $selectedDetail = $detailResult->data;
         }
 
-        $currentIndex = null;
-        $prevAppId = null;
-        $nextAppId = null;
-        if ($selectedDetail !== null) {
-            $selectedId = (int) $selectedDetail['application_id'];
-            foreach ($filtered as $idx => $item) {
-                if ((int) $item['application_id'] === $selectedId) {
-                    $currentIndex = $idx;
-                    $prevAppId = $idx > 0 ? (int) $filtered[$idx - 1]['application_id'] : null;
-                    $nextAppId = $idx < count($filtered) - 1 ? (int) $filtered[$idx + 1]['application_id'] : null;
-                    break;
-                }
-            }
-        }
-
-        $cvSnapshot = ($selectedDetail !== null && isset($selectedDetail['cv_snapshot']) && is_array($selectedDetail['cv_snapshot']))
-            ? $selectedDetail['cv_snapshot']
-            : null;
-        $requirements = $selectedDetail !== null
-            ? View::evaluateRequirements($job, $cvSnapshot)
-            : [];
-
+        $ids = array_keys($visible);
+        $index = array_search($targetId, $ids, true);
         View::render('review/workspace.php', [
-            'pageTitle' => (string) ($job['title'] ?? 'Xem hồ sơ'),
-            'bodyClass' => $isReadingMobile ? 'reading' : '',
+            'pageTitle' => ($discovery ? 'Tìm ứng viên — ' : '') . ($job['title'] ?? 'Xem hồ sơ'),
+            'bodyClass' => $selectedId !== null ? 'reading' : '',
             'job' => $job,
-            'allCount' => count($allApplications),
-            'applications' => $filtered,
+            'discovery' => $discovery,
+            'allCount' => count($items),
+            'items' => $visible,
+            'selectedId' => $targetId,
             'selectedDetail' => $selectedDetail,
-            'cvSnapshot' => $cvSnapshot,
-            'requirements' => $requirements,
             'query' => $query,
             'statusFilter' => $statusFilter,
-            'currentIndex' => $currentIndex,
-            'prevAppId' => $prevAppId,
-            'nextAppId' => $nextAppId,
-            'filterQueryString' => $this->buildFilterQuery($query, $statusFilter),
+            'currentIndex' => $index === false ? null : $index,
+            'prevId' => $index === false ? null : ($ids[$index - 1] ?? null),
+            'nextId' => $index === false ? null : ($ids[$index + 1] ?? null),
+            'listUrl' => $listUrl,
+            'detailBase' => $listUrl . ($discovery ? '/' : '/applications/'),
+            'filterQs' => $filterQs,
         ]);
     }
 
@@ -142,28 +134,28 @@ final class ApplicationsController
         $this->redirect($returnUrl);
     }
 
-    private function filterApplications(array $applications, string $query, string $statusFilter): array
+    private function filterItems(array $items, string $query, string $statusFilter, bool $discovery): array
     {
-        $normalizedQuery = View::normalizeForSearch($query);
-
-        $result = [];
-        foreach ($applications as $app) {
-            if ($statusFilter !== '' && ($app['application_status'] ?? '') !== $statusFilter) {
+        $needle = View::normalizeForSearch($query);
+        $visible = [];
+        foreach ($items as $id => $item) {
+            if ($statusFilter !== '' && ($item['application_status'] ?? '') !== $statusFilter) {
                 continue;
             }
-            if ($normalizedQuery !== '') {
-                $haystack = View::normalizeForSearch(
-                    (string) ($app['student_name'] ?? '') . ' '
-                    . (string) ($app['student_major'] ?? '') . ' '
-                    . (string) ($app['student_email'] ?? '')
-                );
-                if (!str_contains($haystack, $normalizedQuery)) {
+            if ($needle !== '') {
+                if ($discovery) {
+                    $profile = $item['profile'];
+                    $fields = [$profile['name'], $profile['major'], $profile['university'], $profile['skills']];
+                } else {
+                    $fields = [$item['student_name'], $item['student_major'], $item['student_email']];
+                }
+                if (!str_contains(View::normalizeForSearch(implode(' ', $fields)), $needle)) {
                     continue;
                 }
             }
-            $result[] = $app;
+            $visible[$id] = $item;
         }
-        return $result;
+        return $visible;
     }
 
     private function buildFilterQuery(string $query, string $statusFilter): string

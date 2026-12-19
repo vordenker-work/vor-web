@@ -57,13 +57,83 @@ def student(client, name):
     return {"Authorization": "Bearer " + response.json()["access_token"]}
 
 
+def publish(client, headers, draft):
+    preview = client.post("/api/v1/cvs/preview", headers=headers, json=draft).raise_for_status().json()
+    published = client.post("/api/v1/cvs/publish", headers=headers, json={"draft": draft, "profile": preview})
+    assert published.raise_for_status().json()["is_published"] is True
+    return preview
+
+
+def discovery(a, b, job, recruiter, second_recruiter):
+    tab = job + "/matches"
+    api = "/api/v1/recruiter" + tab
+    assert f'href="{tab}"' in a.get(job).raise_for_status().text
+    assert b.get(tab).status_code == 403
+    assert b.get(api, headers=second_recruiter).status_code == 403
+    assert "Chưa có hồ sơ" in a.get(tab).raise_for_status().text
+
+    # Neither an old client's save nor a preview grants discovery consent.
+    candidate = student(a, "candidate")
+    draft = dict(
+        name="Đào Minh", major="Dữ liệu", university="Đại học A", skills="SQL, C#",
+        projects="SQL <Pipeline> candidate@example.com", bio="0901234567 https://private.example.com",
+        avatar="private-image", certificates='["private-certificate"]', gpa=8.5, gpa_scale=10,
+        languages="IELTS 6.5",
+    )
+    a.post("/api/v1/cvs", headers=candidate, json={**draft, "is_published": True}).raise_for_status()
+    preview = a.post("/api/v1/cvs/preview", headers=candidate, json=draft).raise_for_status().json()
+    assert a.get(api, headers=recruiter).raise_for_status().json() == []
+    assert a.post("/api/v1/cvs/publish", headers=candidate, json={
+        "draft": {**draft, "name": "Changed"}, "profile": preview,
+    }).status_code == 409
+
+    # Publish the less relevant CV first to check that both API and HTML use evidence order.
+    publish(a, student(a, "other"), {"name": "Ngọc Lan", "skills": "SQL", "gpa": 3.5, "gpa_scale": 4})
+    assert publish(a, candidate, draft) == preview
+    a.post("/api/v1/cvs", headers=candidate, json={**draft, "projects": "Unpublished changes"}).raise_for_status()
+    assert a.get("/api/v1/cvs", headers=recruiter).json() == []
+    result = a.get(api, headers=recruiter).raise_for_status()
+    first, second = result.json()
+    assert first["profile"] == preview
+    assert first["profile"]["name"] == "Đào Minh" and second["profile"]["name"] == "Ngọc Lan"
+    assert set(first) == {"cv_id", "profile", "requirements"}
+    assert {"email", "student_id", "avatar", "certificates"}.isdisjoint(preview)
+    assert [r["status"] for r in first["requirements"]] == ["project_evidence", "self_reported", "meets", "review"]
+    assert second["requirements"][2]["status"] == "review"
+    assert second["requirements"][3]["status"] == "unknown"
+
+    first_path, second_path = (tab + "/" + str(row["cv_id"]) for row in (first, second))
+    page = a.get(tab).raise_for_status()
+    assert "no-store" in page.headers["cache-control"]
+    assert page.text.index("Đào Minh") < page.text.index("Ngọc Lan")
+    assert "Thông tin liên hệ được ẩn" in page.text and "application-status" not in page.text
+    assert "SQL &lt;Pipeline&gt;" in page.text and "SQL <Pipeline>" not in page.text
+    assert "Nêu trong dự án" in page.text and "Tự khai" in page.text
+    assert "GPA ≥ 7,5 / 10" in page.text and "GPA GPA" not in page.text
+    for value in ["candidate@example.com", "0901234567", "private.example.com", "private-image",
+                  "private-certificate", "Unpublished changes"]:
+        assert value not in result.text and value not in page.text
+    assert f'href="{first_path}"' in page.text and 'data-nav="next"' in page.text
+    assert 'data-nav="prev"' in a.get(second_path).raise_for_status().text
+    assert b.get(first_path).status_code == 403
+    filtered = a.get(tab, params={"q": "dao"}).raise_for_status().text
+    assert f'href="{first_path}?q=dao"' in filtered and "Ngọc Lan" not in filtered
+    assert f'href="{tab}?q=dao"' in a.get(first_path + "?q=dao").raise_for_status().text
+    assert "Xóa bộ lọc" in a.get(tab + "?q=nomatch").raise_for_status().text
+
+    a.post("/api/v1/cvs/unpublish", headers=candidate).raise_for_status()
+    assert "Đào Minh" not in a.get(tab).raise_for_status().text
+    assert a.get(first_path).status_code == 404
+    assert a.get(second_path).status_code == 200
+
+
 def workflow(a, b):
     token, recruiter = login(a, "first")
-    other, _ = login(b, "second")
+    other, second_recruiter = login(b, "second")
     fields = dict(
         _csrf=token, title="Data Engineer", company="Test Company", location="Ha Noi",
         description="Build and test databases.", skills="SQL, C#", salary="5M",
-        gpa="3.5/10", languages="IELTS 6.0 + TOEIC 800",
+        gpa="GPA ≥ 7,5 / 10", languages="IELTS 6.0 + TOEIC 800",
     )
     create = a.post("/jobs/new", data=fields)
     assert create.status_code == 303
@@ -96,9 +166,14 @@ def workflow(a, b):
     assert page.count("Cần xem xét") >= 2
     assert b.get(app).status_code == 403
     assert b.post(app + "/status", data={"_csrf": other, "status": "rejected"}).status_code == 403
+    publish(a, applicant, {**cv, "projects": "Public version"})
+    discovery(a, b, job, recruiter, second_recruiter)
     assert a.post(job + "/status", data={"_csrf": token, "status": "closed"}).status_code == 303
     assert a.get(api).json()["status"] == "closed"
-    assert "Project Test A" in a.get(app).text
+    assert a.get("/api/v1/recruiter" + job + "/matches", headers=recruiter).json() == []
+    assert "Tin đã đóng" in a.get(job + "/matches").raise_for_status().text
+    final = a.get(app).raise_for_status().text
+    assert "Project Test A" in final and "Public version" not in final
     assert a.post("/logout", data={"_csrf": token}).status_code == 303
     assert a.get("/jobs").headers.get("location") == "/login"
     assert all(a.get(path).status_code == 404 for path in ["/legacy/", "/src/", "/templates/"])
@@ -141,7 +216,7 @@ def main():
         else:
             raise RuntimeError("Local stack did not become ready")
         workflow(a, b)
-        print("PASS: no-JS recruitment, privacy, persistence, session and isolation checks")
+        print("PASS: no-JS recruitment, discovery, privacy, persistence, session and isolation checks")
 
 
 if __name__ == "__main__":
