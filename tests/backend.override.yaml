@@ -7,6 +7,8 @@ services:
   backend:
     container_name: !reset null
     ports: !reset []
+    environment:
+      - EMBEDDING_PROVIDER=disabled
 
 volumes:
   test_data:

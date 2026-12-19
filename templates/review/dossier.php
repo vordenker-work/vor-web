@@ -111,10 +111,23 @@ if ($discovery) {
           </dd>
         <?php endforeach; ?>
       </dl>
+      <?php if ($discovery && isset($selectedDetail['semantic_similarity']) && is_numeric($selectedDetail['semantic_similarity'])): ?>
+        <p class="quiet">
+          Độ tương đồng ngữ nghĩa hồ sơ (pgvector):
+          <strong><?= View::e(number_format((float) $selectedDetail['semantic_similarity'], 2, ',', '.')) ?></strong>
+          — hỗ trợ xếp hạng khi mức đáp ứng tương đương.
+        </p>
+      <?php endif; ?>
     </section>
   <?php elseif ($discovery): ?>
     <section>
       <p>Tin tuyển dụng chưa có yêu cầu để đối chiếu.</p>
+      <?php if (isset($selectedDetail['semantic_similarity']) && is_numeric($selectedDetail['semantic_similarity'])): ?>
+        <p class="quiet">
+          Độ tương đồng ngữ nghĩa hồ sơ (pgvector):
+          <strong><?= View::e(number_format((float) $selectedDetail['semantic_similarity'], 2, ',', '.')) ?></strong>.
+        </p>
+      <?php endif; ?>
     </section>
   <?php endif; ?>
 

@@ -12,7 +12,7 @@ function check(bool $ok, string $message): void
     }
 }
 
-function renderDossier(bool $discovery, array $requirements): string
+function renderDossier(bool $discovery, array $requirements, ?float $semanticSimilarity = null): string
 {
     $cv = [
         'name' => 'Hoàng <Mai>',
@@ -33,6 +33,7 @@ function renderDossier(bool $discovery, array $requirements): string
         'student_major' => $cv['major'],
         'application_status' => 'interview',
         'requirements' => $requirements,
+        'semantic_similarity' => $semanticSimilarity,
         'events' => [
             [
                 'status' => 'applied', 'created_at' => '2030-08-01T10:00:00Z',
@@ -99,7 +100,13 @@ foreach ([false, true] as $discovery) {
         check(str_contains($html, 'Phòng A &amp; B') && str_contains($html, '&lt;script&gt;note'), 'Unsafe interview details');
         check(strpos($html, 'Đã ứng tuyển') < strpos($html, 'Lịch phỏng vấn'), 'Timeline out of order');
     }
+    check(!str_contains($html, 'pgvector'), 'Semantic similarity note must stay hidden when null');
 }
+
+$htmlWithSim = renderDossier(true, $rows, 0.8421);
+check(str_contains($htmlWithSim, 'pgvector') && str_contains($htmlWithSim, '0,84'), 'Discovery dossier should render formatted pgvector similarity');
+$htmlAppWithSim = renderDossier(false, $rows, 0.8421);
+check(!str_contains($htmlAppWithSim, 'pgvector'), 'Application dossier must not show discovery similarity note');
 
 $jobId = 2;
 $isActive = true;

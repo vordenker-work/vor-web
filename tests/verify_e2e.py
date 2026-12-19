@@ -97,7 +97,8 @@ def discovery(a, b, job, recruiter, second_recruiter):
     first, second = result.json()
     assert first["profile"] == preview
     assert first["profile"]["name"] == "Đào Minh" and second["profile"]["name"] == "Ngọc Lan"
-    assert set(first) == {"cv_id", "profile", "requirements"}
+    assert set(first) == {"cv_id", "profile", "requirements", "semantic_similarity"}
+    assert first["semantic_similarity"] is None
     assert {"email", "student_id", "avatar", "certificates"}.isdisjoint(preview)
     assert [r["status"] for r in first["requirements"]] == ["project_evidence", "self_reported", "meets", "review"]
     assert second["requirements"][2]["status"] == "review"
