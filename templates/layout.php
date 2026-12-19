@@ -5,6 +5,7 @@ $bodyClassAttr = isset($bodyClass) && is_string($bodyClass) && $bodyClass !== ''
 $recruiterName = is_array($recruiter ?? null) ? (string) ($recruiter['name'] ?? '') : '';
 $companyName = is_array($recruiter ?? null) ? trim((string) ($recruiter['company_name'] ?? '')) : '';
 $headerLabel = $companyName !== '' ? $companyName : $recruiterName;
+$path = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
 ?>
 <!doctype html>
 <html lang="vi">
@@ -24,8 +25,9 @@ $headerLabel = $companyName !== '' ? $companyName : $recruiterName;
       </a>
       <?php if (Session::isAuthenticated()): ?>
         <nav class="top-nav" aria-label="Điều hướng chính">
-          <a href="/jobs">Tin tuyển dụng</a>
-          <a href="/jobs/new">Đăng tin</a>
+          <a href="/jobs"<?= $path === '/jobs' ? ' aria-current="page"' : '' ?>>Tin tuyển dụng</a>
+          <a href="/jobs/new"<?= $path === '/jobs/new' ? ' aria-current="page"' : '' ?>>Đăng tin</a>
+          <a href="/company"<?= $path === '/company' ? ' aria-current="page"' : '' ?>>Hồ sơ công ty</a>
         </nav>
       <?php endif; ?>
     </div>

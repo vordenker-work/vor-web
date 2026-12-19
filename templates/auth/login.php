@@ -24,18 +24,10 @@
         >
       </div>
 
-      <div class="field">
-        <label for="password">Mật khẩu</label>
-        <input
-          id="password"
-          name="password"
-          type="password"
-          required
-          autocomplete="current-password"
-        >
-      </div>
+      <?php $registering = false; require __DIR__ . '/password.php'; ?>
 
       <button type="submit" class="btn primary btn-full">Đăng nhập</button>
     </form>
+    <p class="quiet auth-switch">Chưa có tài khoản? <a href="/register">Đăng ký</a></p>
   </div>
 </section>

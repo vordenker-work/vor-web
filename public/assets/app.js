@@ -1,4 +1,16 @@
 (() => {
+  const toggle = document.querySelector('.password-toggle');
+  const password = document.getElementById('password');
+  if (toggle && password) {
+    toggle.hidden = false;
+    toggle.addEventListener('click', () => {
+      const show = password.type === 'password';
+      password.type = show ? 'text' : 'password';
+      toggle.textContent = show ? 'Ẩn' : 'Hiện';
+      toggle.setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+    });
+  }
+
   const autoSelects = document.querySelectorAll('select[data-auto-submit="true"]');
   autoSelects.forEach((select) => {
     select.addEventListener('change', () => {

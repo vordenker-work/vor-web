@@ -35,7 +35,7 @@ final class Session
     {
         session_regenerate_id(true);
         $_SESSION['access_token'] = $accessToken;
-        $_SESSION['recruiter'] = $recruiter;
+        self::updateRecruiter($recruiter);
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
     }
 
@@ -81,6 +81,11 @@ final class Session
         return isset($_SESSION['recruiter']) && is_array($_SESSION['recruiter'])
             ? $_SESSION['recruiter']
             : null;
+    }
+
+    public static function updateRecruiter(array $profile): void
+    {
+        $_SESSION['recruiter'] = $profile;
     }
 
     public static function csrfToken(): string

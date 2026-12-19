@@ -29,17 +29,14 @@ final class JobsController
     public function createForm(): void
     {
         $token = $this->requireToken();
-        $recruiter = Session::recruiter() ?? [];
-
-        $defaultCompany = trim((string) ($recruiter['company_name'] ?? ''));
-        $defaultLocation = trim((string) ($recruiter['company_location'] ?? ''));
-
-        if ($defaultCompany === '') {
-            $recent = $this->api->get('/api/v1/recruiter/jobs', $token);
-            if ($recent->isOk() && is_array($recent->data) && isset($recent->data[0]['company'])) {
-                $defaultCompany = (string) $recent->data[0]['company'];
-            }
+        // Read current defaults even if the recruiter changed them in a different session.
+        $profile = $this->api->get('/api/v1/recruiters/me', $token);
+        if (!$profile->isOk() || !isset($profile->data['id'])) {
+            $this->handleApiError($profile);
+            return;
         }
+        $recruiter = $profile->data;
+        Session::updateRecruiter($recruiter);
 
         View::render('jobs/form.php', [
             'pageTitle' => 'Đăng tin tuyển dụng',
@@ -48,8 +45,8 @@ final class JobsController
             'cancelUrl' => '/jobs',
             'values' => [
                 'title' => '',
-                'company' => $defaultCompany,
-                'location' => $defaultLocation,
+                'company' => $recruiter['company_name'] ?? '',
+                'location' => $recruiter['company_location'] ?? '',
                 'salary' => '',
                 'skills' => '',
                 'gpa' => '',

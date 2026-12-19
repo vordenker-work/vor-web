@@ -48,6 +48,11 @@ if ($path === '/' && $method === 'GET') {
     exit;
 }
 
+if (($path === '/login' || $path === '/register') && Session::isAuthenticated()) {
+    header('Location: /jobs', true, 303);
+    exit;
+}
+
 if ($path === '/login') {
     if ($method === 'GET') {
         $auth->showLogin();
@@ -57,6 +62,16 @@ if ($path === '/login') {
         $auth->handleLogin();
         exit;
     }
+}
+
+if ($path === '/register' && in_array($method, ['GET', 'POST'], true)) {
+    $auth->register($method === 'POST');
+    exit;
+}
+
+if ($path === '/company' && in_array($method, ['GET', 'POST'], true)) {
+    $auth->company($method === 'POST');
+    exit;
 }
 
 if ($path === '/logout' && $method === 'POST') {

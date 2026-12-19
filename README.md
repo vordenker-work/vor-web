@@ -10,7 +10,12 @@ Start the [development backend and migrations](docs/FP2-BFF-ARCHITECTURE.md#4-is
 APP_SECURE_COOKIES=false docker compose up --build -d
 ```
 
-Open `http://127.0.0.1:8081/login`. Behind HTTPS keep secure cookies enabled. Set `FP2_NETWORK` to the same external network as the production backend and use a separate network from development.
+Open [Đăng ký](http://127.0.0.1:8081/register) to create a recruiter account or
+[Đăng nhập](http://127.0.0.1:8081/login) to sign in. In **Hồ sơ công ty** (`/company`),
+edit your name, title and optional company details. New vacancy forms use the saved
+company name and location. Existing vacancies keep their own values.
+
+Behind HTTPS keep secure cookies enabled. Set `FP2_NETWORK` to the same external network as the production backend and use a separate network from development.
 
 ## Verify the workflow
 
@@ -21,8 +26,10 @@ uv run tests/verify_e2e.py ../vor-backend-main
 ```
 
 This builds the two Compose projects with unique test names, temporary volumes and
-a random loopback port. It checks template rendering and escaping, then exercises
-all three recruiter tabs without JavaScript. The workflow publishes a profile,
+a random loopback port. It checks template rendering and escaping, registers two
+recruiters, tests duplicate emails and verifies company defaults after sign-in,
+changes from another session and clearing saved values. It then exercises all
+three recruiter tabs without JavaScript. The workflow publishes a student profile,
 sends an invitation, accepts it as the student, schedules an interview and
 compares both timelines. It also checks CSRF, recruiter isolation, private draft
 edits, invitation withdrawal and applications with and without a CV.

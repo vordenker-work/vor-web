@@ -26,11 +26,11 @@ The same PRG + CSRF flow applies to `POST /jobs/{id}/edit`, `POST /jobs/{id}/sta
 ## 2. Security Controls
 
 - **Server-side token storage:** FastAPI JWTs live only in PHP `$_SESSION` (`/tmp/php-sessions`), never in browser `localStorage`, cookies, or HTML.
-- **Session cookies:** `HttpOnly`, `SameSite=Lax`, `use_strict_mode=1`, `use_only_cookies=1`, and `Secure` enabled by default (`APP_SECURE_COOKIES=true`). Session IDs are rotated on login (`session_regenerate_id(true)`) and destroyed on logout or `401` expiry.
+- **Session cookies** use `HttpOnly`, `SameSite=Lax`, `use_strict_mode=1`, `use_only_cookies=1`, and `Secure` by default (`APP_SECURE_COOKIES=true`). PHP rotates the session ID and CSRF token on registration or login and destroys the session on logout or `401` expiry.
 - **CSRF protection:** Every `POST` request requires a per-session random 32-byte token verified in `public/index.php`.
 - **Output escaping:** All template output passes through `View::e()` (`htmlspecialchars(..., ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')`).
 - **Source isolation:** `src/`, `templates/`, and `legacy/` sit outside Nginx's document root (`/var/www/html/public`). Direct requests to any `.php` path other than `/index.php` return `404`.
-- **No-JS baseline:** All navigation, search/status filtering, pagination (`←`/`→`), mobile master/detail switching, and status updates use standard links and HTML forms. `public/assets/app.js` only adds optional keyboard shortcuts and filter auto-submit.
+- **Without JavaScript**, registration, profile editing, navigation, filtering, pagination, mobile detail views and status updates use standard links and HTML forms. `public/assets/app.js` adds optional password visibility, keyboard shortcuts and filter auto-submit.
 
 ---
 
@@ -61,7 +61,7 @@ cd ../vor-web
 APP_SECURE_COOKIES=false docker compose up -d --build
 ```
 
-Open `http://127.0.0.1:8081/login`. Keep `APP_SECURE_COOKIES=true` (the default) behind HTTPS in production.
+Open `http://127.0.0.1:8081/register` or `/login`. Keep `APP_SECURE_COOKIES=true` (the default) behind HTTPS in production.
 
 ## 5. Evidence and consent
 
@@ -104,3 +104,23 @@ date and sends an ISO timestamp with the appropriate offset. The controller
 ignores these fields when submitting any other status. The dossier renders
 the API's chronological events, including the interview details. Every action
 uses the usual session, CSRF and redirect flow, including with JavaScript disabled.
+
+## 7. Recruiter accounts and company defaults
+
+`GET /register` displays a Vietnamese form. `POST /register` validates the
+fields and calls `POST /api/v1/recruiters/register`. A successful response signs
+the recruiter in and redirects to `/jobs`. A duplicate email returns `409` with
+an inline error. PHP repopulates only non-password fields. For new registrations
+the portal requires at least eight characters and limits passwords to 72 bytes
+to avoid truncation by the current bcrypt implementation.
+
+**Hồ sơ công ty** uses `GET /api/v1/recruiters/me` for the signed-in recruiter's
+profile. `POST /company` accepts name, title, company name, location and website.
+Email is read-only. PHP reads the current bio and skills directly from FastAPI
+before `PUT /api/v1/recruiters/me` because omitting them would reset both fields.
+After saving, PHP updates the session from the returned profile and redirects
+to `/company`. Sign-out remains available from the header on every signed-in page.
+
+`GET /jobs/new` reads the current profile again so changes from another session
+take effect. Clearing a default leaves the corresponding field blank. Recruiters
+can override defaults per vacancy, and profile edits leave existing vacancies alone.

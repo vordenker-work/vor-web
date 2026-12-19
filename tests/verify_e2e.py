@@ -5,6 +5,7 @@
 # ///
 from contextlib import ExitStack
 from datetime import datetime, timezone
+from html import unescape
 import os
 from pathlib import Path
 import re
@@ -33,21 +34,107 @@ def csrf(page):
     return re.search(r'name="_csrf" value="([^"]+)"', page.text)[1]
 
 
-def login(client, account):
-    credentials = {"email": f"{account}@example.com", "password": secrets.token_hex(16)}
-    registration = client.post("/api/v1/recruiters/register", json={
-        **credentials, "name": "Test Recruiter", "title": "HR",
-    })
-    registration.raise_for_status()
+def input_value(page, field):
+    tag = re.search(rf'<input\b[^>]*\bid="{field}"[^>]*>', page.text)[0]
+    return unescape(re.search(r'\bvalue="([^"]*)"', tag)[1])
+
+
+def login(client, credentials):
     page = client.get("/login")
-    cookie = page.headers["set-cookie"].lower()
-    assert "httponly" in cookie and "samesite=lax" in cookie
+    assert 'href="/register"' in page.text
     old_id = client.cookies["vor_recruiter_session"]
     assert client.post("/login", data=credentials).status_code == 403
     response = client.post("/login", data={**credentials, "_csrf": csrf(page)})
     assert response.status_code == 303 and response.headers["location"] == "/jobs"
     assert client.cookies["vor_recruiter_session"] != old_id
-    return csrf(client.get("/jobs")), {"Authorization": "Bearer " + registration.json()["access_token"]}
+    return csrf(client.get("/jobs"))
+
+
+def register(client, account, company=None):
+    guest = client.get("/company")
+    assert guest.headers["location"] == "/login"
+    cookie = guest.headers["set-cookie"].lower()
+    assert "httponly" in cookie and "samesite=lax" in cookie
+    page = client.get("/register")
+    assert 'href="/login"' in page.text and 'autocomplete="new-password"' in page.text
+    token = csrf(page)
+    credentials = {"email": f"{account}@example.com", "password": secrets.token_hex(16)}
+    company = company or {}
+    fields = {**credentials, **company, "name": "Nguyễn Minh", "title": "HR"}
+    assert client.post("/register", data=fields).status_code == 403
+    fields["_csrf"] = token
+    invalid = client.post("/register", data={**fields, "title": " ", "company_website": "javascript:alert(1)"})
+    assert invalid.status_code == 422 and input_value(invalid, "name") == fields["name"]
+    assert 'id="title-error"' in invalid.text and 'id="company_website-error"' in invalid.text
+    assert credentials["password"] not in invalid.text
+    for email in ("invalid", "user@example.invalid"):
+        result = client.post("/register", data={**fields, "email": email})
+        assert result.status_code == 422 and 'id="email-error"' in result.text
+        assert credentials["password"] not in result.text
+    for password in ("short", "ế" * 25):
+        result = client.post("/register", data={**fields, "password": password})
+        assert result.status_code == 422 and 'id="password-help"' in result.text
+        assert password not in result.text
+    old_id = client.cookies["vor_recruiter_session"]
+    created = client.post("/register", data=fields)
+    assert created.status_code == 303 and created.headers["location"] == "/jobs"
+    assert client.cookies["vor_recruiter_session"] != old_id
+    jobs = client.get("/jobs")
+    assert csrf(jobs) != token and 'href="/company"' in jobs.text
+    assert company.get("company_name", fields["name"]) in jobs.text and "Đăng tin đầu tiên" in jobs.text
+    assert client.get("/register").headers["location"] == "/jobs"
+    assert client.post("/company", data=fields).status_code == 403
+    assert client.post("/logout", data={"_csrf": csrf(jobs)}).status_code == 303
+    duplicate = client.post("/register", data={
+        **fields, "email": fields["email"].upper(), "_csrf": csrf(client.get("/register")),
+    })
+    assert duplicate.status_code == 409 and 'id="email-error"' in duplicate.text
+    assert credentials["password"] not in duplicate.text and client.get("/jobs").status_code == 303
+    token = login(client, credentials)
+    # Direct API access is only for independent assertions and the existing API workflow.
+    result = client.post("/api/v1/recruiters/login", json=credentials).raise_for_status()
+    headers = {"Authorization": "Bearer " + result.json()["access_token"]}
+    return token, headers, credentials
+
+
+def edit_company(a, b, token, recruiter, credentials):
+    path = "/api/v1/recruiters/me"
+    original = a.get(path, headers=recruiter).raise_for_status().json()
+    preserved = {"bio": "Existing bio", "skills": "Recruitment"}
+    assert input_value(a.get("/jobs/new"), "location") == "Đà Nẵng"
+    a.put(path, headers=recruiter, json={**original, **preserved, "company_location": "Huế"}).raise_for_status()
+    assert input_value(a.get("/jobs/new"), "location") == "Huế"
+    page = a.get("/company").raise_for_status()
+    assert credentials["email"] in page.text and "Existing bio" not in page.text
+    assert 'name="email"' not in page.text and 'name="password"' not in page.text
+    assert input_value(page, "company_name") == "Studio first"
+    updated = {
+        "name": "Trần Ngọc", "title": "Trưởng phòng nhân sự",
+        "company_name": 'Công ty "A & B"', "company_location": "Hà Nội",
+        "company_website": "https://example.com/careers",
+    }
+    assert a.post("/company", data=updated).status_code == 403
+    assert b.post("/company", data={**updated, "_csrf": token}).status_code == 403
+    form = {**updated, "_csrf": token}
+    for invalid in ({"company_location": "X" * 256}, {"name": " "}, {"company_website": "ftp://example.com"}):
+        error = a.post("/company", data={**form, **invalid})
+        assert error.status_code == 422 and input_value(error, "company_name") == updated["company_name"]
+    assert a.get(path, headers=recruiter).json()["company_name"] == "Studio first"
+    saved = a.post("/company", data={**form, "email": "second@example.com", "skills": "forged", "bio": "forged"})
+    assert saved.status_code == 303 and saved.headers["location"] == "/company"
+    page = a.get("/company").raise_for_status()
+    assert "Đã lưu hồ sơ công ty" in page.text and "&quot;A &amp; B&quot;" in page.text
+    assert all(input_value(page, field) == value for field, value in updated.items())
+    stored = a.get(path, headers=recruiter).json()
+    assert all(stored[key] == val for key, val in {**updated, **preserved, "email": credentials["email"]}.items())
+    assert input_value(b.get("/company"), "company_name") == ""
+    assert a.post("/logout", data={"_csrf": token}).status_code == 303
+    token = login(a, credentials)
+    assert "Trần Ngọc" in a.get("/company").text
+    job = a.get("/jobs/new").raise_for_status()
+    assert input_value(job, "company") == updated["company_name"]
+    assert input_value(job, "location") == updated["company_location"]
+    return token
 
 
 def student(client, name):
@@ -204,8 +291,10 @@ def invitations(a, b, job, recruiter):
 
 
 def workflow(a, b):
-    token, recruiter = login(a, "first")
-    other, second_recruiter = login(b, "second")
+    company = {"company_name": "Studio first", "company_location": "Đà Nẵng"}
+    token, recruiter, credentials = register(a, "first", company)
+    other, second_recruiter, _ = register(b, "second")
+    token = edit_company(a, b, token, recruiter, credentials)
     fields = dict(
         _csrf=token, title="Data Engineer", company="Test Company", location="Ha Noi",
         description="Build and test databases.", skills="SQL, C#", salary="5M",
@@ -217,6 +306,13 @@ def workflow(a, b):
     assert re.fullmatch(r"/jobs/\d+", job)
     api = "/api/v1" + job
     original = a.get(api).raise_for_status().json()
+    # Clearing account defaults must not pull in a previous vacancy or change existing jobs.
+    clear = dict(_csrf=token, name="Trần Ngọc", title="HR", company_name="", company_location="", company_website="")
+    assert a.post("/company", data=clear).status_code == 303
+    new_job = a.get("/jobs/new")
+    assert input_value(new_job, "company") == input_value(new_job, "location") == ""
+    assert input_value(a.get(job + "/edit"), "company") == fields["company"]
+    assert a.get("/api/v1/recruiters/me", headers=recruiter).json()["company_website"] is None
     a.put(api, headers=recruiter, json={**original, "logo": "legacy-logo"}).raise_for_status()
     assert a.post(job + "/edit", data={**fields, "title": "Database Engineer"}).status_code == 303
     assert "Database Engineer" in a.get(job).text
@@ -293,7 +389,7 @@ def main():
         else:
             raise RuntimeError("Local stack did not become ready")
         workflow(a, b)
-        print("PASS: no-JS recruitment, discovery, invitations, interviews, history, privacy and isolation checks")
+        print("PASS: no-JS registration, company profiles, recruitment, discovery, invitations, interviews, history and isolation")
 
 
 if __name__ == "__main__":
