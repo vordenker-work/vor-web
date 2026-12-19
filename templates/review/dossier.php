@@ -9,6 +9,8 @@ if ($discovery) {
     $name = $selectedDetail['student_name'] ?: $selectedDetail['student_email'];
     $subtitle = ($selectedDetail['student_major'] ?: 'Chưa cập nhật ngành')
         . ' · Năm ' . (int) $selectedDetail['student_year'] . ' · ' . $selectedDetail['student_email'];
+    $events = $selectedDetail['events'];
+    $interview = $selectedDetail['application_status'] === 'interview' ? ($events[array_key_last($events)] ?? null) : null;
 }
 ?>
 <article>
@@ -22,7 +24,17 @@ if ($discovery) {
     </div>
   </div>
 
-  <?php if (!$discovery): ?>
+  <?php if ($discovery): ?>
+    <form method="post" action="/jobs/<?= $jobId ?>/invitations" class="invite-form">
+      <input type="hidden" name="_csrf" value="<?= View::e(Session::csrfToken()) ?>">
+      <input type="hidden" name="cv_id" value="<?= $selectedId ?>">
+      <div class="field">
+        <label for="invitation-message">Lời nhắn cho ứng viên (không bắt buộc)</label>
+        <textarea id="invitation-message" name="message" rows="2" maxlength="1000"></textarea>
+      </div>
+      <button type="submit" class="btn primary">Gửi lời mời ứng tuyển</button>
+    </form>
+  <?php else: ?>
     <form method="post" action="/jobs/<?= $jobId ?>/applications/<?= $selectedId ?>/status" class="status-form line">
       <input type="hidden" name="_csrf" value="<?= View::e(Session::csrfToken()) ?>">
       <input type="hidden" name="q" value="<?= View::e($query) ?>">
@@ -35,8 +47,47 @@ if ($discovery) {
           </option>
         <?php endforeach; ?>
       </select>
+      <fieldset class="interview-fields">
+        <legend>Thông tin phỏng vấn gửi cho sinh viên (không bắt buộc)</legend>
+        <div class="field">
+          <label for="interview-time">Thời gian (giờ Việt Nam)</label>
+          <input id="interview-time" type="datetime-local" name="interview_time"
+                 value="<?= View::e(View::formatDateTime($interview['interview_time'] ?? null, 'Y-m-d\TH:i')) ?>">
+        </div>
+        <div class="field">
+          <label for="interview-location">Địa điểm hoặc đường dẫn</label>
+          <input id="interview-location" name="interview_location" maxlength="500"
+                 value="<?= View::e($interview['interview_location'] ?? null) ?>">
+        </div>
+        <div class="field">
+          <label for="interview-note">Ghi chú cho sinh viên</label>
+          <textarea id="interview-note" name="note" rows="2" maxlength="1000"></textarea>
+        </div>
+      </fieldset>
       <button type="submit" class="btn primary">Cập nhật</button>
     </form>
+    <?php if ($events): ?>
+      <section>
+        <h3>Lịch sử ứng tuyển</h3>
+        <ol class="timeline">
+          <?php foreach ($events as $event): ?>
+            <li>
+              <strong><?= $event['status'] === 'applied' ? 'Đã ứng tuyển' : View::e(View::statusLabel($event['status'])) ?></strong>
+              <small><?= View::e(View::formatDateTime($event['created_at'])) ?></small>
+              <?php if ($event['interview_time']): ?>
+                <p>Lịch phỏng vấn · <?= View::e(View::formatDateTime($event['interview_time'])) ?> (giờ Việt Nam)</p>
+              <?php endif; ?>
+              <?php if ($event['interview_location'] !== null): ?>
+                <p>Địa điểm · <?= View::e($event['interview_location']) ?></p>
+              <?php endif; ?>
+              <?php if ($event['note'] !== null): ?>
+                <p><?= nl2br(View::e($event['note'])) ?></p>
+              <?php endif; ?>
+            </li>
+          <?php endforeach; ?>
+        </ol>
+      </section>
+    <?php endif; ?>
   <?php endif; ?>
 
   <?php if (!empty($selectedDetail['requirements'])): ?>

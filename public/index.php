@@ -103,7 +103,23 @@ if (preg_match('#^/jobs/(\d+)$#', $path, $matches) && $method === 'GET') {
 }
 
 if (preg_match('#^/jobs/(\d+)/matches(?:/(\d+))?$#', $path, $matches) && $method === 'GET') {
-    $applications->workspace((int) $matches[1], isset($matches[2]) ? (int) $matches[2] : null, discovery: true);
+    $applications->workspace((int) $matches[1], isset($matches[2]) ? (int) $matches[2] : null, 'matches');
+    exit;
+}
+
+if (preg_match('#^/jobs/(\d+)/invitations$#', $path, $matches)) {
+    if ($method === 'GET') {
+        $applications->workspace((int) $matches[1], null, 'invitations');
+        exit;
+    }
+    if ($method === 'POST') {
+        $applications->invite((int) $matches[1]);
+        exit;
+    }
+}
+
+if (preg_match('#^/jobs/(\d+)/invitations/(\d+)/withdraw$#', $path, $matches) && $method === 'POST') {
+    $applications->withdraw((int) $matches[1], (int) $matches[2]);
     exit;
 }
 

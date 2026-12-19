@@ -21,8 +21,10 @@ uv run tests/verify_e2e.py ../vor-backend-main
 ```
 
 This builds the two Compose projects with unique test names, temporary volumes and
-a random loopback port. It checks dossier rendering and escaping, then exercises
-both recruiter tabs without JavaScript. Coverage includes applications with and
-without a CV, cross-recruiter isolation, discovery consent, evidence order, draft
-edits and withdrawal. The script removes its own test resources on exit.
+a random loopback port. It checks template rendering and escaping, then exercises
+all three recruiter tabs without JavaScript. The workflow publishes a profile,
+sends an invitation, accepts it as the student, schedules an interview and
+compares both timelines. It also checks CSRF, recruiter isolation, private draft
+edits, invitation withdrawal and applications with and without a CV.
+The script removes its own test resources on exit.
 No running dev stack is needed.

@@ -29,7 +29,7 @@ final class ApiClient
         return $this->request('GET', $path, null, $token);
     }
 
-    public function post(string $path, array $payload, ?string $token = null): ApiResult
+    public function post(string $path, ?array $payload, ?string $token = null): ApiResult
     {
         return $this->request('POST', $path, $payload, $token);
     }

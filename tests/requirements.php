@@ -31,8 +31,19 @@ function renderDossier(bool $discovery, array $requirements): string
         'student_email' => $cv['email'],
         'student_year' => 2,
         'student_major' => $cv['major'],
-        'application_status' => 'applied',
+        'application_status' => 'interview',
         'requirements' => $requirements,
+        'events' => [
+            [
+                'status' => 'applied', 'created_at' => '2030-08-01T10:00:00Z',
+                'note' => null, 'interview_time' => null, 'interview_location' => null,
+            ],
+            [
+                'status' => 'interview', 'created_at' => '2030-08-02T07:00:00Z',
+                'note' => '<script>note</script>', 'interview_time' => '2030-08-09T07:30:00Z',
+                'interview_location' => 'Phòng A & B',
+            ],
+        ],
     ];
     $selectedId = 7;
     $jobId = 2;
@@ -76,6 +87,40 @@ foreach ([false, true] as $discovery) {
     check(!str_contains($html, 'private-image'), 'Private image exposed');
     check(str_contains($html, 'private@example.com') === !$discovery, 'Wrong email visibility');
     check(str_contains($html, '/jobs/2/applications/7/status') === !$discovery, 'Wrong status action');
+    check(str_contains($html, 'name="_csrf" value="' . Session::csrfToken() . '"'), 'Missing CSRF token');
+    check(str_contains($html, 'action="/jobs/2/invitations"') === $discovery, 'Wrong invitation action');
+    check(str_contains($html, 'name="cv_id" value="7"') === $discovery, 'Missing invitation recipient');
+    check(str_contains($html, 'name="interview_time"') === !$discovery, 'Wrong interview form');
+    check(str_contains($html, 'Lịch sử ứng tuyển') === !$discovery, 'Wrong history visibility');
+    if (!$discovery) {
+        check(str_contains($html, '09/08/2030 14:30'), 'Interview should display in Vietnam time');
+        check(str_contains($html, 'value="2030-08-09T14:30"') && str_contains($html, 'value="Phòng A &amp; B"'),
+            'A note-only update would lose the scheduled interview');
+        check(str_contains($html, 'Phòng A &amp; B') && str_contains($html, '&lt;script&gt;note'), 'Unsafe interview details');
+        check(strpos($html, 'Đã ứng tuyển') < strpos($html, 'Lịch phỏng vấn'), 'Timeline out of order');
+    }
 }
 
-echo "Applicant and discovery dossiers passed rendering and escaping checks\n";
+$jobId = 2;
+$isActive = true;
+$items = [];
+foreach (['pending', 'accepted', 'declined', 'withdrawn', 'expired', 'superseded'] as $index => $status) {
+    $items[] = [
+        'id' => $index + 1, 'status' => $status, 'created_at' => '2030-08-01T10:00:00Z',
+        'candidate_name' => $status === 'withdrawn' ? null : 'Mai <Anh>', 'message' => 'Thư <script>',
+        'expires_at' => null, 'responded_at' => null, 'application_id' => $status === 'accepted' ? 7 : null,
+    ];
+}
+ob_start();
+require __DIR__ . '/../templates/review/invitations.php';
+$html = (string) ob_get_clean();
+check(str_contains($html, 'Mai &lt;Anh&gt;') && str_contains($html, 'Thư &lt;script&gt;'), 'Unsafe invitation text');
+check(str_contains($html, 'Ứng viên #4'), 'Missing fallback identity after unpublishing');
+check(substr_count($html, '/withdraw') === 1 && str_contains($html, '/jobs/2/invitations/1/withdraw'), 'Wrong withdrawal');
+check(str_contains($html, 'name="_csrf" value="' . Session::csrfToken() . '"'), 'Missing withdrawal token');
+check(substr_count($html, '/applications/') === 1 && str_contains($html, '/jobs/2/applications/7'), 'Wrong dossier link');
+foreach (['Chờ phản hồi', 'Đã chấp nhận', 'Đã từ chối', 'Đã thu hồi', 'Đã hết hạn', 'Đã tự ứng tuyển'] as $label) {
+    check(str_contains($html, $label), "Missing invitation label $label");
+}
+
+echo "Dossiers, invitations and timelines passed rendering and escaping checks\n";

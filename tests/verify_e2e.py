@@ -4,6 +4,7 @@
 # dependencies = ["httpx==0.27.0"]
 # ///
 from contextlib import ExitStack
+from datetime import datetime, timezone
 import os
 from pathlib import Path
 import re
@@ -127,6 +128,80 @@ def discovery(a, b, job, recruiter, second_recruiter):
     assert a.get(second_path).status_code == 200
 
 
+def invitations(a, b, job, recruiter):
+    tab = job + "/invitations"
+    assert b.get(tab).status_code == 403
+    assert "Chưa có lời mời" in a.get(tab).raise_for_status().text
+    token, other = csrf(a.get(tab)), csrf(b.get("/jobs"))
+    candidate = student(a, "invited")
+    draft = {"name": "Nguyễn Linh", "skills": "SQL", "projects": "Approved SQL pipeline"}
+    publish(a, candidate, draft)
+    a.post("/api/v1/cvs", headers=candidate, json={**draft, "projects": "Private project"}).raise_for_status()
+    matches = a.get("/api/v1/recruiter" + job + "/matches", headers=recruiter).raise_for_status().json()
+    ids = {m["profile"]["name"]: m["cv_id"] for m in matches}
+    cv_id = ids["Nguyễn Linh"]
+    form = a.get(f"{job}/matches/{cv_id}").raise_for_status().text
+    assert f'action="{tab}"' in form and f'name="cv_id" value="{cv_id}"' in form
+    assert 'name="message"' in form and "Gửi lời mời ứng tuyển" in form
+    invite = dict(cv_id=cv_id, message="Mời bạn <ứng tuyển>!")
+    assert a.post(tab, data=invite).status_code == 403
+    assert b.post(tab, data={**invite, "_csrf": other}).status_code == 403
+    sent = a.post(tab, data={**invite, "_csrf": token})
+    assert sent.status_code == 303 and sent.headers["location"] == tab
+    page = a.get(tab).raise_for_status()
+    assert "no-store" in page.headers["cache-control"]
+    assert "Nguyễn Linh" in page.text and "Chờ phản hồi" in page.text
+    assert "Mời bạn &lt;ứng tuyển&gt;!" in page.text and "invited@example.com" not in page.text
+    assert "Private project" not in page.text and "/applications/" not in page.text
+    assert "Nguyễn Linh" not in a.get(job + "/matches").raise_for_status().text
+    assert a.get(f"{job}/matches/{cv_id}").status_code == 404
+    inbox = "/api/v1/student/invitations"
+    invitation, = a.get(inbox, headers=candidate).raise_for_status().json()
+    assert invitation["status"] == "pending" and invitation["message"] == invite["message"]
+    withdraw = f"{tab}/{invitation['id']}/withdraw"
+    assert f'action="{withdraw}"' in page.text
+    assert a.post(withdraw).status_code == 403
+    assert b.post(withdraw, data={"_csrf": other}).status_code == 403
+
+    response = f"{inbox}/{invitation['id']}/respond"
+    accepted = a.post(response, headers=candidate, json={"action": "accept"}).raise_for_status().json()
+    app_id = accepted["application_id"]
+    assert accepted["status"] == "accepted" and app_id
+    app = f"{job}/applications/{app_id}"
+    page = a.get(tab).raise_for_status().text
+    assert "Đã chấp nhận" in page and f'href="{app}"' in page and "Thu hồi lời mời" not in page
+    dossier = a.get(app).raise_for_status().text
+    assert "invited@example.com" in dossier and "Approved SQL pipeline" in dossier
+    assert "Private project" not in dossier and "Đã ứng tuyển" in dossier
+    schedule = dict(
+        _csrf=token, status="interview", interview_time="2030-08-09T14:30",
+        interview_location="Phòng A & B", note="Mang theo <CV>",
+    )
+    for field in ("interview_time", "interview_location", "note"):
+        assert f'name="{field}"' in dossier
+    assert a.post(app + "/status", data={**schedule, "interview_time": "2030-02-30T14:30"}).status_code == 303
+    assert "Ngày giờ phỏng vấn không hợp lệ" in a.get(app).text
+    assert a.post(app + "/status", data=schedule).status_code == 303
+    timeline = a.get(app).raise_for_status().text
+    assert 'value="2030-08-09T14:30"' in timeline and 'value="Phòng A &amp; B"' in timeline
+    assert timeline.index("Đã ứng tuyển") < timeline.index("Lịch phỏng vấn · 09/08/2030 14:30")
+    assert "Mang theo &lt;CV&gt;" in timeline and "Phòng A &amp; B" in timeline
+    history, = a.get("/api/v1/applications/me/details", headers=candidate).raise_for_status().json()
+    assert history["application_id"] == app_id and history["status"] == "interview"
+    assert [event["status"] for event in history["events"]] == ["applied", "interview"]
+    assert history["events"][1]["note"] == schedule["note"]
+    assert history["interview_location"] == schedule["interview_location"]
+    assert datetime.fromisoformat(history["interview_time"]) == datetime(2030, 8, 9, 7, 30, tzinfo=timezone.utc)
+
+    # A separate invitation with no message can be withdrawn from the list.
+    assert a.post(tab, data={"_csrf": token, "cv_id": ids["Ngọc Lan"]}).status_code == 303
+    page = a.get(tab).raise_for_status().text
+    pending = re.search(r'action="(/jobs/\d+/invitations/\d+/withdraw)"', page)[1]
+    assert a.post(pending, data={"_csrf": token}).status_code == 303
+    page = a.get(tab).raise_for_status().text
+    assert "Đã thu hồi" in page and "Thu hồi lời mời" not in page
+
+
 def workflow(a, b):
     token, recruiter = login(a, "first")
     other, second_recruiter = login(b, "second")
@@ -168,6 +243,7 @@ def workflow(a, b):
     assert b.post(app + "/status", data={"_csrf": other, "status": "rejected"}).status_code == 403
     publish(a, applicant, {**cv, "projects": "Public version"})
     discovery(a, b, job, recruiter, second_recruiter)
+    invitations(a, b, job, recruiter)
     assert a.post(job + "/status", data={"_csrf": token, "status": "closed"}).status_code == 303
     assert a.get(api).json()["status"] == "closed"
     assert a.get("/api/v1/recruiter" + job + "/matches", headers=recruiter).json() == []
@@ -216,7 +292,7 @@ def main():
         else:
             raise RuntimeError("Local stack did not become ready")
         workflow(a, b)
-        print("PASS: no-JS recruitment, discovery, privacy, persistence, session and isolation checks")
+        print("PASS: no-JS recruitment, discovery, invitations, interviews, history, privacy and isolation checks")
 
 
 if __name__ == "__main__":

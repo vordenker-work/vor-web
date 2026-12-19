@@ -10,7 +10,7 @@ final class ApplicationsController
     ) {
     }
 
-    public function workspace(int $jobId, ?int $selectedId, bool $discovery = false): void
+    public function workspace(int $jobId, ?int $selectedId, string $tab = 'applications'): void
     {
         $token = $this->requireToken();
         header('Cache-Control: private, no-store');
@@ -22,13 +22,28 @@ final class ApplicationsController
         }
         $job = $jobResult->data;
 
-        $listPath = $discovery ? $jobPath . '/matches' : '/api/v1/recruiter/applications?job_id=' . $jobId;
+        $listPath = match ($tab) {
+            'matches' => $jobPath . '/matches',
+            'invitations' => $jobPath . '/invitations',
+            'applications' => '/api/v1/recruiter/applications?job_id=' . $jobId,
+        };
         $listResult = $this->api->get($listPath, $token);
         if (!$listResult->isOk() || !is_array($listResult->data) || !array_is_list($listResult->data)) {
             $this->handleApiError($listResult);
             return;
         }
 
+        if ($tab === 'invitations') {
+            View::render('review/workspace.php', [
+                'pageTitle' => 'Lời mời — ' . $job['title'],
+                'job' => $job,
+                'tab' => $tab,
+                'items' => $listResult->data,
+            ]);
+            return;
+        }
+
+        $discovery = $tab === 'matches';
         $query = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
         $statusFilter = !$discovery && is_string($_GET['status'] ?? null) ? trim($_GET['status']) : '';
         if (!isset(View::applicationStatuses()[$statusFilter])) {
@@ -72,7 +87,7 @@ final class ApplicationsController
             'pageTitle' => ($discovery ? 'Tìm ứng viên — ' : '') . ($job['title'] ?? 'Xem hồ sơ'),
             'bodyClass' => $selectedId !== null ? 'reading' : '',
             'job' => $job,
-            'discovery' => $discovery,
+            'tab' => $tab,
             'allCount' => count($items),
             'items' => $visible,
             'selectedId' => $targetId,
@@ -88,12 +103,63 @@ final class ApplicationsController
         ]);
     }
 
+    public function invite(int $jobId): void
+    {
+        $token = $this->requireToken();
+        $cvId = filter_var($_POST['cv_id'] ?? null, FILTER_VALIDATE_INT);
+        if (!$cvId || $cvId < 1) {
+            Session::flash('error', 'Vui lòng chọn một hồ sơ để gửi lời mời.');
+            $this->redirect("/jobs/$jobId/matches");
+        }
+        $message = $this->postText('message');
+        $result = $this->api->post("/api/v1/recruiter/jobs/$jobId/invitations", [
+            'cv_id' => $cvId,
+            'message' => $message === '' ? null : $message,
+        ], $token);
+        if ($result->isOk()) {
+            Session::flash('success', 'Đã gửi lời mời ứng tuyển.');
+        } elseif ($result->statusCode === 409) {
+            Session::flash('error', 'Không thể gửi thêm lời mời cho hồ sơ này. Vui lòng kiểm tra danh sách lời mời.');
+        } elseif ($result->statusCode === 429) {
+            Session::flash('error', 'Bạn đã đạt giới hạn lời mời đang chờ phản hồi.');
+        } else {
+            $this->handleApiError($result);
+            return;
+        }
+        $this->redirect("/jobs/$jobId/invitations");
+    }
+
+    public function withdraw(int $jobId, int $invitationId): void
+    {
+        $token = $this->requireToken();
+        // The API withdrawal route takes only an invitation ID. Verify its vacancy first.
+        $list = $this->api->get("/api/v1/recruiter/jobs/$jobId/invitations", $token);
+        if (!$list->isOk() || !is_array($list->data)) {
+            $this->handleApiError($list);
+            return;
+        }
+        if (!in_array($invitationId, array_column($list->data, 'id'), true)) {
+            $this->handleApiError(new ApiResult('not_found', 404, null, 'Không tìm thấy lời mời trong tin này.'));
+            return;
+        }
+        $result = $this->api->post("/api/v1/recruiter/invitations/$invitationId/withdraw", null, $token);
+        if ($result->isOk()) {
+            Session::flash('success', 'Đã thu hồi lời mời.');
+        } elseif ($result->statusCode === 409) {
+            Session::flash('error', 'Trạng thái đã thay đổi. Không thể thu hồi lời mời này.');
+        } else {
+            $this->handleApiError($result);
+            return;
+        }
+        $this->redirect("/jobs/$jobId/invitations");
+    }
+
     public function updateStatus(int $jobId, int $applicationId): void
     {
         $token = $this->requireToken();
-        $nextStatus = trim((string) ($_POST['status'] ?? ''));
-        $query = trim((string) ($_POST['q'] ?? ''));
-        $statusFilter = trim((string) ($_POST['filter_status'] ?? ''));
+        $nextStatus = $this->postText('status');
+        $query = $this->postText('q');
+        $statusFilter = $this->postText('filter_status');
         $returnUrl = '/jobs/' . $jobId . '/applications/' . $applicationId . $this->buildFilterQuery($query, $statusFilter);
 
         $validStatuses = array_keys(View::applicationStatuses());
@@ -112,11 +178,26 @@ final class ApplicationsController
             return;
         }
 
-        $updateResult = $this->api->patch(
-            '/api/v1/applications/' . $applicationId . '/status',
-            ['status' => $nextStatus],
-            $token
-        );
+        $payload = ['status' => $nextStatus];
+        if ($nextStatus === 'interview') {
+            $time = $this->postText('interview_time');
+            $payload['interview_time'] = null;
+            if ($time !== '') {
+                $date = preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/D', $time)
+                    ? DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $time, new DateTimeZone('Asia/Ho_Chi_Minh'))
+                    : false;
+                if (!$date || $date->format('Y-m-d\TH:i') !== $time) {
+                    Session::flash('error', 'Ngày giờ phỏng vấn không hợp lệ.');
+                    $this->redirect($returnUrl);
+                }
+                $payload['interview_time'] = $date->format(DATE_ATOM);
+            }
+            foreach (['interview_location', 'note'] as $field) {
+                $value = $this->postText($field);
+                $payload[$field] = $value === '' ? null : $value;
+            }
+        }
+        $updateResult = $this->api->patch('/api/v1/applications/' . $applicationId . '/status', $payload, $token);
 
         if (!$updateResult->isOk()) {
             if ($updateResult->kind === 'unauthorized') {
@@ -132,6 +213,11 @@ final class ApplicationsController
 
         Session::flash('success', 'Đã chuyển trạng thái hồ sơ sang "' . View::statusLabel($nextStatus) . '".');
         $this->redirect($returnUrl);
+    }
+
+    private function postText(string $field): string
+    {
+        return is_string($_POST[$field] ?? null) ? trim($_POST[$field]) : '';
     }
 
     private function filterItems(array $items, string $query, string $statusFilter, bool $discovery): array
@@ -187,6 +273,7 @@ final class ApplicationsController
         $httpCode = match ($result->kind) {
             'forbidden' => 403,
             'not_found' => 404,
+            'validation' => 422,
             default => 503,
         };
         View::render('error.php', [

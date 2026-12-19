@@ -3,6 +3,7 @@ declare(strict_types=1);
 $jobId = (int) ($job['id'] ?? 0);
 $isActive = (($job['status'] ?? 'active') === 'active');
 $jobSkills = isset($job['skills']) && is_array($job['skills']) ? $job['skills'] : [];
+$discovery = $tab === 'matches';
 $statuses = View::applicationStatuses();
 $searchHint = $discovery ? 'Tìm theo tên, ngành, trường hoặc kỹ năng' : 'Tìm theo tên, ngành hoặc email';
 ?>
@@ -54,13 +55,16 @@ $searchHint = $discovery ? 'Tìm theo tên, ngành, trường hoặc kỹ năng'
 </details>
 
 <nav class="section-bar line" aria-label="Hồ sơ theo tin tuyển dụng">
-  <a href="/jobs/<?= $jobId ?>" <?= !$discovery ? 'aria-current="page"' : '' ?>>
+  <a href="/jobs/<?= $jobId ?>" <?= $tab === 'applications' ? 'aria-current="page"' : '' ?>>
     Đơn ứng tuyển <b><?= (int) $job['total_applications'] ?></b>
   </a>
   <a href="/jobs/<?= $jobId ?>/matches" <?= $discovery ? 'aria-current="page"' : '' ?>>
     Tìm ứng viên<?php if ($discovery): ?> <b><?= $allCount ?></b><?php endif; ?>
   </a>
-  <?php if (!$discovery): ?>
+  <a href="/jobs/<?= $jobId ?>/invitations" <?= $tab === 'invitations' ? 'aria-current="page"' : '' ?>>
+    Lời mời<?php if ($tab === 'invitations'): ?> <b><?= count($items) ?></b><?php endif; ?>
+  </a>
+  <?php if ($tab === 'applications'): ?>
     <span class="quiet tab-meta">
       Mới: <?= (int) $job['new_applications'] ?>
       · Phỏng vấn: <?= (int) $job['interview_count'] ?>
@@ -68,8 +72,19 @@ $searchHint = $discovery ? 'Tìm theo tên, ngành, trường hoặc kỹ năng'
   <?php endif; ?>
 </nav>
 
+<?php
+if ($tab === 'invitations') {
+    require __DIR__ . '/invitations.php';
+    return;
+}
+?>
+
 <?php if ($discovery && $isActive): ?>
-  <p class="quiet discovery-note">Chỉ hiển thị hồ sơ sinh viên đã cho phép tìm kiếm. Thông tin liên hệ được ẩn cho đến khi sinh viên ứng tuyển hoặc chấp nhận lời mời.</p>
+  <p class="quiet discovery-note">
+    Chỉ hiển thị sinh viên đã công bố hồ sơ và chưa nhận lời mời cho tin này.
+    Thông tin liên hệ được ẩn cho đến khi sinh viên ứng tuyển hoặc chấp nhận lời mời.
+    <a href="/jobs/<?= $jobId ?>/invitations">Xem trạng thái lời mời đã gửi</a>
+  </p>
 <?php endif; ?>
 
 <div class="desk<?= $selectedDetail === null ? ' desk-empty' : '' ?>">

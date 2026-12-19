@@ -161,6 +161,8 @@ h3 { font-size: 15px; font-weight: 650; letter-spacing: -0.15px; }
 .section-bar [aria-current] b { background: #dfe8ff; }
 .tab-meta { margin-left: auto; font-size: 13px; font-variant-numeric: tabular-nums; }
 .discovery-note { margin-bottom: 14px; font-size: 13px; }
+.discovery-note a { color: var(--blue); font-weight: 550; }
+.discovery-note a:hover { text-decoration: underline; }
 
 .state { font-size: 12px; font-weight: 600; gap: 6px; white-space: nowrap; color: var(--green); }
 .state::before { content: ""; display: block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
@@ -171,6 +173,16 @@ h3 { font-size: 15px; font-weight: 650; letter-spacing: -0.15px; }
 .status-interview { color: #7543aa; }
 .status-accepted { color: var(--green); }
 .status-rejected { color: var(--quiet); }
+.status-pending { color: var(--amber); }
+.status-declined, .status-expired, .status-withdrawn { color: var(--quiet); }
+.status-superseded { color: var(--blue); }
+
+.invitations { padding: 0; margin: 0 0 28px; list-style: none; overflow-wrap: anywhere; }
+.invitations li { gap: 18px; padding: 18px 22px; }
+.invitations li + li { border-top: 1px solid var(--line); }
+.invitations .line { flex-wrap: wrap; gap: 4px 12px; }
+.invitations p { margin-top: 6px; max-width: 75ch; }
+.invitations p.quiet { margin-top: 2px; font-size: 13px; }
 
 .desk { display: grid; grid-template-columns: minmax(350px, 41fr) minmax(0, 59fr); gap: 18px; padding-bottom: 28px; align-items: start; }
 .desk-empty { display: block; }
@@ -217,10 +229,22 @@ article { padding: 23px 26px; }
 
 .status-form { margin: 20px 0 22px; flex-wrap: wrap; gap: 10px; }
 .status-form label { font-size: 13px; font-weight: 600; }
+.invite-form { margin-bottom: 20px; }
+.invite-form .btn { margin-top: 10px; }
+.interview-fields { display: grid; gap: 12px; margin: 0; border: 0; padding: 10px 0 0; flex-basis: 100%; min-width: 0; }
+.interview-fields legend { padding: 0; font-size: 13px; color: var(--quiet); }
+.status-form:has(option:checked:not([value="interview"])) .interview-fields { display: none; }
 
 article section { border-top: 1px solid var(--line); padding: 18px 0; }
 article section:last-child { padding-bottom: 0; }
 article section p { color: #455368; line-height: 1.6; margin-top: 6px; max-width: 68ch; }
+.timeline { margin: 12px 0 0 5px; list-style: none; padding: 0; }
+.timeline li { position: relative; padding: 0 0 12px 17px; border-left: 1px solid var(--line); }
+.timeline li:last-child { padding-bottom: 0; border-color: transparent; }
+.timeline li::before { content: ""; position: absolute; top: 6px; left: -5px; width: 9px; height: 9px; border-radius: 50%; background: #a5b3ca; }
+.timeline li:last-child::before { background: var(--blue); }
+.timeline small { display: inline-block; margin-left: 6px; }
+.timeline p { margin-top: 2px; }
 
 .criteria { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 11px 16px; align-items: baseline; margin: 13px 0 0; }
 .req-label { font-weight: 550; }
@@ -276,6 +300,7 @@ article section p { color: #455368; line-height: 1.6; margin-top: 6px; max-width
   .job > div:first-child .line { flex-wrap: wrap; }
   .section-bar { gap: 0 14px; }
   .section-bar a { gap: 4px; }
+  .invitations li { flex-direction: column; align-items: stretch; gap: 10px; padding: 14px; }
   .tab-meta { width: 100%; margin: 8px 0; }
   .tools .search:has(+ select) { flex-basis: 100%; }
   .tools select { flex: 1; }

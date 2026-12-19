@@ -45,7 +45,7 @@ final class View
         return $map[$status] ?? $status;
     }
 
-    public static function formatDateTime(?string $iso): string
+    public static function formatDateTime(?string $iso, string $format = 'd/m/Y H:i'): string
     {
         if ($iso === null || trim($iso) === '') {
             return '';
@@ -53,7 +53,7 @@ final class View
         try {
             $dt = new DateTimeImmutable($iso);
             $dt = $dt->setTimezone(new DateTimeZone('Asia/Ho_Chi_Minh'));
-            return $dt->format('d/m/Y H:i');
+            return $dt->format($format);
         } catch (Throwable) {
             return $iso;
         }

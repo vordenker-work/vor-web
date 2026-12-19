@@ -65,7 +65,7 @@ Open `http://127.0.0.1:8081/login`. Keep `APP_SECURE_COOKIES=true` (the default)
 
 ## 5. Evidence and consent
 
-The two tabs share the server-rendered list and dossier. Opening **Đơn ứng tuyển**
+The three tabs share a vacancy header. Opening **Đơn ứng tuyển**
 at `/jobs/{id}` fetches the recruiter's applications and the selected detail.
 Review uses the snapshot attached at submission. Students may apply privately or
 without a CV. Retrying an application leaves the original attachment unchanged.
@@ -73,10 +73,12 @@ without a CV. Retrying an application leaves the original attachment unchanged.
 Opening **Tìm ứng viên** at `/jobs/{id}/matches` fetches only
 `GET /api/v1/recruiter/jobs/{id}/matches` and the vacancy summary. FastAPI checks
 ownership and returns approved profiles in evidence order, excluding students who
-already applied. A closed vacancy has no results. The browser's
+already applied or received an invitation. A closed vacancy has no results. The browser's
 `/jobs/{id}/matches/{cv_id}` link resolves against that fresh list on every
 request, so an unpublished profile also disappears from bookmarked links.
-The page hides contact details and offers no status action for a prospect.
+The page hides contact details. The invitation form sends the public CV identifier
+and an optional message to `POST /jobs/{id}/invitations`. FastAPI checks eligibility
+again at submission time. The browser then redirects to the sent invitations list.
 
 For both tabs, FastAPI supplies the requirement labels, statuses and evidence.
 PHP escapes and renders these rows without computing another score. The dossier
@@ -85,3 +87,20 @@ the same scale (4 or 10), with bare vacancy thresholds using 4. Only single,
 comparable IELTS or TOEIC scores receive an automatic comparison. Ambiguous text
 requires review and missing evidence remains unknown. Assessments never change
 the application status.
+
+## 6. Invitations and interviews
+
+**Lời mời** at `/jobs/{id}/invitations` lists the vacancy's invitations. Only a
+pending invitation has a withdrawal form. PHP verifies that the invitation
+belongs to the vacancy before calling the withdrawal endpoint. FastAPI checks
+the recruiter and current state. The website uses the public candidate name
+when available and an invitation number when the profile has been unpublished.
+Only accepted invitations link to an applicant dossier. Students accept or
+decline in their own authenticated desktop session.
+
+Selecting **Phỏng vấn** reveals optional time, location or meeting link, and
+a note for the student. The form uses Vietnam local time. PHP validates the
+date and sends an ISO timestamp with the appropriate offset. The controller
+ignores these fields when submitting any other status. The dossier renders
+the API's chronological events, including the interview details. Every action
+uses the usual session, CSRF and redirect flow, including with JavaScript disabled.
