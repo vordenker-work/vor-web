@@ -485,6 +485,37 @@ def email_drafts_check(a, b, job, app, recruiter, applicant_note):
     assert "Mang theo" not in sched_page  # Interview event note is separate; draft stays clean & factual.
 
 
+def notifications_check(a, b, job, app, applicant_note):
+    # Guests are redirected to /login and never see Thông báo navigation.
+    login_page = httpx.Client(base_url=a.base_url, trust_env=False)
+    try:
+        guest_redir = login_page.get("/notifications")
+        assert guest_redir.status_code == 303 and guest_redir.headers["location"] == "/login"
+        assert 'href="/notifications"' not in login_page.get("/login").raise_for_status().text
+    finally:
+        login_page.close()
+
+    # Second recruiter has no applicants -> sees empty state and none of first recruiter's notifications.
+    empty_page = b.get("/notifications").raise_for_status()
+    assert "no-store" in empty_page.headers["cache-control"]
+    assert "Chưa có thông báo mới" in empty_page.text
+    assert app not in empty_page.text and "Database Engineer" not in empty_page.text
+
+    # First recruiter sees recent applications with exact deep links and no private notes.
+    page = a.get("/notifications").raise_for_status()
+    assert "no-store" in page.headers["cache-control"]
+    assert 'href="/notifications"' in page.text and "Làm mới" in page.text
+    assert f'href="{app}"' in page.text
+    assert "Database Engineer" in page.text
+    assert applicant_note not in page.text
+
+    # Following the exact notification deep link opens the dossier for owner, 403 for other, 404 for missing app.
+    assert a.get(app).status_code == 200
+    assert b.get(app).status_code == 403
+    missing = a.get(job + "/applications/999999")
+    assert missing.status_code == 404 and "Quay lại danh sách" in missing.text
+
+
 def workflow(a, b):
     company = {"company_name": "Studio first", "company_location": "Đà Nẵng"}
     token, recruiter, credentials = register(a, "first", company)
@@ -539,6 +570,7 @@ def workflow(a, b):
     token = shortlists(a, b, job, app, applicant, recruiter, credentials, token, other)
     export_csv_check(a, b, job, "Nội bộ <app> & vòng kỹ thuật")
     email_drafts_check(a, b, job, app, recruiter, "Nội bộ <app> & vòng kỹ thuật")
+    notifications_check(a, b, job, app, "Nội bộ <app> & vòng kỹ thuật")
     assert a.post(job + "/status", data={"_csrf": token, "status": "closed"}).status_code == 303
     assert a.get(api).json()["status"] == "closed"
     assert a.get("/api/v1/recruiter" + job + "/matches", headers=recruiter).json() == []

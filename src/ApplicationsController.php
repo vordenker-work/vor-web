@@ -165,6 +165,23 @@ final class ApplicationsController
         ]);
     }
 
+    public function notifications(): void
+    {
+        $token = $this->requireToken();
+        header('Cache-Control: private, no-store');
+
+        $result = $this->api->get('/api/v1/recruiter/notifications', $token);
+        if (!$result->isOk() || !is_array($result->data) || !array_is_list($result->data)) {
+            $this->handleApiError($result);
+            return;
+        }
+
+        View::render('notifications/index.php', [
+            'pageTitle' => 'Thông báo',
+            'notifications' => $result->data,
+        ]);
+    }
+
     public function emailDraft(int $jobId, int $applicationId): void
     {
         $token = $this->requireToken();

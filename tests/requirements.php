@@ -276,4 +276,37 @@ $appliedDraft = EmailDraft::build(
 check($appliedDraft['template'] === 'acknowledgement', 'Unrecorded accepted template must not be allowed for applied status');
 check(!str_contains($appliedDraft['body'], 'trúng tuyển'), 'Applied draft implied unrecorded outcome');
 
-echo "Dossiers, invitations, shortlists, CSV export, email drafts and timelines passed rendering and escaping checks\n";
+// Notification template checks: escaping, deep link, Vietnam time, empty state.
+$notifications = [
+    [
+        'application_id' => 14,
+        'job_id' => 3,
+        'message' => 'Ignored raw message',
+        'timestamp' => '07:30',
+        'applied_at' => '2030-08-09T07:30:00+00:00',
+        'application_status' => 'applied',
+        'applicant' => [
+            'name' => 'Lê <Bình>',
+            'email' => 'binh@example.com',
+            'major' => 'Kỹ thuật & AI',
+            'student_year' => 3,
+            'job_title' => 'Thực tập sinh <Go>',
+            'job_company' => 'Công ty A & B',
+        ],
+    ],
+];
+ob_start();
+require __DIR__ . '/../templates/notifications/index.php';
+$notifHtml = (string) ob_get_clean();
+check(str_contains($notifHtml, 'href="/jobs/3/applications/14"'), 'Missing exact notification deep link');
+check(str_contains($notifHtml, 'Lê &lt;Bình&gt;') && str_contains($notifHtml, 'Thực tập sinh &lt;Go&gt;'), 'Unsafe notification escaping');
+check(str_contains($notifHtml, '09/08/2030 14:30'), 'Notification should render Vietnam time from applied_at');
+check(str_contains($notifHtml, 'href="/notifications"'), 'Missing manual refresh action');
+
+$notifications = [];
+ob_start();
+require __DIR__ . '/../templates/notifications/index.php';
+$emptyNotifHtml = (string) ob_get_clean();
+check(str_contains($emptyNotifHtml, 'Chưa có thông báo mới'), 'Missing empty notification state');
+
+echo "Dossiers, invitations, shortlists, CSV export, email drafts, notifications and timelines passed rendering and escaping checks\n";

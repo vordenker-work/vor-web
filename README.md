@@ -29,9 +29,12 @@ This builds the two Compose projects with unique test names, temporary volumes a
 a random loopback port. It checks template rendering and escaping, registers two
 recruiters, tests duplicate emails and verifies company defaults after sign-in,
 changes from another session and clearing saved values. It then exercises all
-three recruiter tabs without JavaScript. The workflow publishes a student profile,
-sends an invitation, accepts it as the student, schedules an interview and
-compares both timelines. It also checks CSRF, recruiter isolation, private draft
-edits, invitation withdrawal and applications with and without a CV.
+four recruiter workspace tabs (**Đơn ứng tuyển**, **Tìm ứng viên**, **Lời mời**,
+**Đã lưu**) plus **Thông báo**, filtered CSV export and applicant email drafts
+without JavaScript. The workflow publishes student profiles, sends and withdraws
+invitations, accepts an invitation as the student, schedules an interview, compares
+both timelines, tests private notes and confirmed deletion after unpublishing, and
+verifies CSRF, recruiter isolation, formula-safe CSV quoting, email draft injection
+guards and notification deep links.
 The script removes its own test resources on exit.
 No running dev stack is needed.

@@ -27,6 +27,7 @@ $path = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
         <nav class="top-nav" aria-label="Điều hướng chính">
           <a href="/jobs"<?= $path === '/jobs' ? ' aria-current="page"' : '' ?>>Tin tuyển dụng</a>
           <a href="/jobs/new"<?= $path === '/jobs/new' ? ' aria-current="page"' : '' ?>>Đăng tin</a>
+          <a href="/notifications"<?= $path === '/notifications' ? ' aria-current="page"' : '' ?>>Thông báo</a>
           <a href="/company"<?= $path === '/company' ? ' aria-current="page"' : '' ?>>Hồ sơ công ty</a>
         </nav>
       <?php endif; ?>

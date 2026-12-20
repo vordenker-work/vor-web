@@ -76,6 +76,11 @@ if ($path === '/company' && in_array($method, ['GET', 'POST'], true)) {
     exit;
 }
 
+if ($path === '/notifications' && $method === 'GET') {
+    $applications->notifications();
+    exit;
+}
+
 if ($path === '/logout' && $method === 'POST') {
     $auth->handleLogout();
     exit;
