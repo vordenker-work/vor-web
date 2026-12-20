@@ -45,6 +45,29 @@ final class View
         return $map[$status] ?? $status;
     }
 
+    public static function invitationStatusLabel(string $status): string
+    {
+        return match ($status) {
+            'pending' => 'Chờ phản hồi',
+            'accepted' => 'Đã chấp nhận',
+            'declined' => 'Đã từ chối',
+            'withdrawn' => 'Đã thu hồi',
+            'expired' => 'Đã hết hạn',
+            'superseded' => 'Đã tự ứng tuyển',
+            default => $status,
+        };
+    }
+
+    public static function shortlistFilters(): array
+    {
+        return [
+            'saved' => 'Đang lưu',
+            'noted' => 'Chỉ có ghi chú',
+            'applicant' => 'Đã ứng tuyển',
+            'prospect' => 'Tiềm năng',
+        ];
+    }
+
     public static function formatDateTime(?string $iso, string $format = 'd/m/Y H:i'): string
     {
         if ($iso === null || trim($iso) === '') {

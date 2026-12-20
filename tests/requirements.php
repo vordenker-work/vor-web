@@ -130,4 +130,45 @@ foreach (['Chờ phản hồi', 'Đã chấp nhận', 'Đã từ chối', 'Đã 
     check(str_contains($html, $label), "Missing invitation label $label");
 }
 
-echo "Dossiers, invitations and timelines passed rendering and escaping checks\n";
+// Shortlist dossier rendering: unpublished prospect must hide CV and escape private note.
+$tab = 'shortlist';
+$discovery = false;
+$isActive = true;
+$selectedId = 19;
+$jobId = 2;
+$statuses = View::applicationStatuses();
+$query = '';
+$statusFilter = '';
+$selectedDetail = [
+    'id' => 19,
+    'job_id' => 2,
+    'is_shortlisted' => false,
+    'private_note' => 'Nhận xét <script>alert(1)</script> & cần xem lại',
+    'stage' => 'prospect',
+    'availability' => 'unpublished',
+    'application_id' => null,
+    'cv_id' => null,
+    'invitation_id' => null,
+    'invitation_status' => null,
+    'candidate_name' => null,
+    'profile' => null,
+    'cv_snapshot' => null,
+    'requirements' => [],
+    'events' => [],
+];
+$savedState = $selectedDetail;
+$currentReturnUrl = '/jobs/2/shortlist/19';
+ob_start();
+require __DIR__ . '/../templates/review/dossier.php';
+$unpublishedHtml = (string) ob_get_clean();
+check(str_contains($unpublishedHtml, 'Hồ sơ đã ẩn · #19'), 'Missing unpublished shortlist fallback title');
+check(str_contains($unpublishedHtml, 'Sinh viên đã thu hồi hồ sơ công bố'), 'Missing unpublished notice');
+check(str_contains($unpublishedHtml, 'Nhận xét &lt;script&gt;alert(1)&lt;/script&gt; &amp; cần xem lại'), 'Private note not escaped');
+check(!str_contains($unpublishedHtml, '<script>'), 'Unescaped script in shortlist dossier');
+check(str_contains($unpublishedHtml, 'action="/jobs/2/notes"'), 'Missing private note form action');
+check(str_contains($unpublishedHtml, 'name="state_id" value="19"'), 'Missing state_id target');
+check(str_contains($unpublishedHtml, 'name="clear_note" value="1"'), 'Missing clear note control');
+check(str_contains($unpublishedHtml, 'action="/jobs/2/shortlist/19/delete"'), 'Missing delete action');
+check(!str_contains($unpublishedHtml, 'action="/jobs/2/invitations"'), 'Unpublished prospect must not show invite form');
+
+echo "Dossiers, invitations, shortlists and timelines passed rendering and escaping checks\n";

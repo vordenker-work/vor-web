@@ -290,6 +290,103 @@ def invitations(a, b, job, recruiter):
     assert "Đã thu hồi" in page and "Thu hồi lời mời" not in page
 
 
+def shortlists(a, b, job, app, applicant, recruiter, credentials, token, other):
+    tab = job + "/shortlist"
+    assert f'href="{tab}"' in a.get(job).raise_for_status().text
+    assert b.get(tab).status_code == 403
+    assert "Chưa có hồ sơ đã lưu" in a.get(tab).raise_for_status().text
+
+    # Publish a fresh prospect for shortlist + private note + unpublish verification.
+    prospect = student(a, "shortlisted")
+    draft = {
+        "name": "Phạm Quân", "major": "Khoa học máy tính", "university": "ĐH Bách Khoa",
+        "skills": "SQL, C#", "projects": "Distributed SQL engine",
+        "bio": "shortlisted@example.com 0912345678",
+    }
+    publish(a, prospect, draft)
+    a.post("/api/v1/cvs", headers=prospect, json={**draft, "projects": "Unpublished private draft"}).raise_for_status()
+    matches = a.get("/api/v1/recruiter" + job + "/matches", headers=recruiter).raise_for_status().json()
+    prospect_cv_id = next(m["cv_id"] for m in matches if m["profile"]["name"] == "Phạm Quân")
+    app_id = int(app.rsplit("/", 1)[1])
+
+    # Save & note the applicant and the prospect with CSRF enforcement and two-recruiter isolation.
+    secret_app_note = "Nội bộ <app> & vòng kỹ thuật"
+    secret_prospect_note = "Ưu tiên <prospect> & hỏi thêm SQL"
+    assert a.post(tab, data={"application_id": app_id, "action": "save"}).status_code == 403
+    assert b.post(tab, data={"_csrf": other, "application_id": app_id, "action": "save"}).status_code == 403
+    assert b.post(job + "/notes", data={"_csrf": other, "application_id": app_id, "private_note": "x"}).status_code == 403
+
+    save_app = a.post(tab, data={
+        "_csrf": token, "application_id": app_id, "action": "save", "return_to": app,
+    })
+    assert save_app.status_code == 303 and save_app.headers["location"] == app
+    note_app = a.post(job + "/notes", data={
+        "_csrf": token, "application_id": app_id, "private_note": secret_app_note, "return_to": app,
+    })
+    assert note_app.status_code == 303 and note_app.headers["location"] == app
+
+    match_url = f"{job}/matches/{prospect_cv_id}"
+    save_prospect = a.post(tab, data={
+        "_csrf": token, "cv_id": prospect_cv_id, "action": "save", "return_to": match_url,
+    })
+    assert save_prospect.status_code == 303 and save_prospect.headers["location"] == match_url
+    note_prospect = a.post(job + "/notes", data={
+        "_csrf": token, "cv_id": prospect_cv_id, "private_note": secret_prospect_note, "return_to": match_url,
+    })
+    assert note_prospect.status_code == 303 and note_prospect.headers["location"] == match_url
+
+    # Saving a prospect must not create an application or expose private notes in matching or student APIs.
+    matches_resp = a.get("/api/v1/recruiter" + job + "/matches", headers=recruiter).raise_for_status()
+    assert secret_prospect_note not in matches_resp.text
+    assert set(matches_resp.json()[0]) == {"cv_id", "profile", "requirements", "semantic_similarity"}
+    for path, headers in [
+        ("/api/v1/applications/me/details", applicant),
+        ("/api/v1/student/invitations", prospect),
+        ("/api/v1/cvs/me", prospect),
+    ]:
+        student_resp = a.get(path, headers=headers).raise_for_status()
+        assert secret_app_note not in student_resp.text and secret_prospect_note not in student_resp.text
+
+    # Reload in a brand-new browser session to prove server-side persistence.
+    assert a.post("/logout", data={"_csrf": token}).status_code == 303
+    token = login(a, credentials)
+    shortlist_page = a.get(tab).raise_for_status()
+    assert "no-store" in shortlist_page.headers["cache-control"]
+    assert "Phạm Quân" in shortlist_page.text and "applicant" in shortlist_page.text
+    assert "shortlisted@example.com" not in shortlist_page.text and "Unpublished private draft" not in shortlist_page.text
+
+    # Verify prospect state_id, then unsave prospect while keeping its private note.
+    states = a.get("/api/v1/recruiter" + tab, headers=recruiter).raise_for_status().json()
+    prospect_state = next(item for item in states if item["cv_id"] == prospect_cv_id)
+    state_url = f"{tab}/{prospect_state['id']}"
+    dossier = a.get(state_url).raise_for_status().text
+    assert "Ưu tiên &lt;prospect&gt; &amp; hỏi thêm SQL" in dossier
+    assert b.get(state_url).status_code == 403
+
+    unsave = a.post(tab, data={
+        "_csrf": token, "state_id": prospect_state["id"], "action": "unsave", "return_to": state_url,
+    })
+    assert unsave.status_code == 303 and unsave.headers["location"] == state_url
+
+    # Student now unpublishes -> profile vanishes immediately, but unsaved note stays retrievable and deletable.
+    a.post("/api/v1/cvs/unpublish", headers=prospect).raise_for_status()
+    after_unpublish = a.get(state_url).raise_for_status().text
+    assert "Sinh viên đã thu hồi hồ sơ công bố" in after_unpublish
+    assert "Phạm Quân" not in after_unpublish and "Distributed SQL engine" not in after_unpublish
+    assert "Ưu tiên &lt;prospect&gt; &amp; hỏi thêm SQL" in after_unpublish
+    assert "Chỉ có ghi chú" in after_unpublish
+
+    # Clearing the note on the unsaved unpublished prospect deletes the record cleanly (no orphan).
+    cleared = a.post(job + "/notes", data={
+        "_csrf": token, "state_id": prospect_state["id"], "clear_note": "1", "return_to": state_url,
+    })
+    assert cleared.status_code == 303 and cleared.headers["location"] == tab
+    assert a.get(state_url).status_code == 404
+    remaining = a.get("/api/v1/recruiter" + tab, headers=recruiter).raise_for_status().json()
+    assert len(remaining) == 1 and remaining[0]["application_id"] == app_id
+    return token
+
+
 def workflow(a, b):
     company = {"company_name": "Studio first", "company_location": "Đà Nẵng"}
     token, recruiter, credentials = register(a, "first", company)
@@ -341,6 +438,7 @@ def workflow(a, b):
     publish(a, applicant, {**cv, "projects": "Public version"})
     discovery(a, b, job, recruiter, second_recruiter)
     invitations(a, b, job, recruiter)
+    token = shortlists(a, b, job, app, applicant, recruiter, credentials, token, other)
     assert a.post(job + "/status", data={"_csrf": token, "status": "closed"}).status_code == 303
     assert a.get(api).json()["status"] == "closed"
     assert a.get("/api/v1/recruiter" + job + "/matches", headers=recruiter).json() == []
@@ -389,7 +487,7 @@ def main():
         else:
             raise RuntimeError("Local stack did not become ready")
         workflow(a, b)
-        print("PASS: no-JS registration, company profiles, recruitment, discovery, invitations, interviews, history and isolation")
+        print("PASS: no-JS registration, company profiles, recruitment, discovery, invitations, shortlists, private notes, interviews, history and isolation")
 
 
 if __name__ == "__main__":

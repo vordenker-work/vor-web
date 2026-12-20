@@ -124,3 +124,11 @@ to `/company`. Sign-out remains available from the header on every signed-in pag
 `GET /jobs/new` reads the current profile again so changes from another session
 take effect. Clearing a default leaves the corresponding field blank. Recruiters
 can override defaults per vacancy, and profile edits leave existing vacancies alone.
+
+## 8. Shortlists and private recruiter notes
+
+The fourth workspace tab, **Đã lưu** at `/jobs/{id}/shortlist` (and `/jobs/{id}/shortlist/{stateId}`), displays shortlisted candidates and note-only entries for an owned vacancy. Every save, unsave, note update and deletion uses standard CSRF-protected `POST` forms (`POST /jobs/{id}/shortlist`, `POST /jobs/{id}/notes`, `POST /jobs/{id}/shortlist/{stateId}/delete`) with Post-Redirect-Get, usable without JavaScript.
+
+- **Prospects vs applications:** Each card and dossier explicitly badges whether the entry is an applicant (**Đã ứng tuyển**) or a discovered prospect (**Tiềm năng**). Saving a prospect never creates an application or reveals contact details.
+- **Consent and no orphaned notes:** FastAPI resolves prospect profiles live from `published_snapshot` only while the profile is published and the vacancy is active. If a student unpublishes or the vacancy closes, the dossier hides all student profile fields and requirements while leaving the recruiter's own private note editable and deletable. Unsaved entries that still carry a private note stay visible under **Đã lưu** (badged **Chỉ có ghi chú**) so private notes are never orphaned.
+- **Separation from student-visible notes:** Private recruiter notes live in their own form (`Ghi chú nội bộ — Chỉ mình bạn thấy`) and backend table (`recruiter_candidate_notes`), separate from student-visible interview/status notes (`application_status_events.note`), matching, notifications and embeddings.

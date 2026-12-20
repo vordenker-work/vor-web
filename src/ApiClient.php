@@ -44,6 +44,11 @@ final class ApiClient
         return $this->request('PATCH', $path, $payload, $token);
     }
 
+    public function delete(string $path, ?string $token = null): ApiResult
+    {
+        return $this->request('DELETE', $path, null, $token);
+    }
+
     private function request(
         string $method,
         string $path,

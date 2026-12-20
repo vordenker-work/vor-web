@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 final class ApplicationsController
 {
+    private const MAX_NOTE_LENGTH = 2000;
+
     public function __construct(
         private readonly ApiClient $api,
         private readonly Config $config,
@@ -25,6 +27,7 @@ final class ApplicationsController
         $listPath = match ($tab) {
             'matches' => $jobPath . '/matches',
             'invitations' => $jobPath . '/invitations',
+            'shortlist' => $jobPath . '/shortlist',
             'applications' => '/api/v1/recruiter/applications?job_id=' . $jobId,
         };
         $listResult = $this->api->get($listPath, $token);
@@ -44,19 +47,52 @@ final class ApplicationsController
         }
 
         $discovery = $tab === 'matches';
+        $shortlistTab = $tab === 'shortlist';
+
+        $savedByTarget = [];
+        if (!$shortlistTab) {
+            $savedResult = $this->api->get($jobPath . '/shortlist', $token);
+            if (!$savedResult->isOk() || !is_array($savedResult->data) || !array_is_list($savedResult->data)) {
+                $this->handleApiError($savedResult);
+                return;
+            }
+            $savedByTarget = $this->indexSavedStates($savedResult->data, $discovery ? 'cv_id' : 'application_id');
+        }
+
         $query = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
-        $statusFilter = !$discovery && is_string($_GET['status'] ?? null) ? trim($_GET['status']) : '';
+        $statusFilter = $tab === 'applications' && is_string($_GET['status'] ?? null) ? trim($_GET['status']) : '';
         if (!isset(View::applicationStatuses()[$statusFilter])) {
             $statusFilter = '';
         }
+        $shortlistFilter = $shortlistTab && is_string($_GET['filter'] ?? null) ? trim($_GET['filter']) : '';
+        if (!isset(View::shortlistFilters()[$shortlistFilter])) {
+            $shortlistFilter = '';
+        }
 
         // Keep the API order. Only current results for this vacancy can open a dossier.
-        $idKey = $discovery ? 'cv_id' : 'application_id';
+        $idKey = match ($tab) {
+            'matches' => 'cv_id',
+            'shortlist' => 'id',
+            default => 'application_id',
+        };
         $items = array_column($listResult->data, null, $idKey);
-        $visible = $this->filterItems($items, $query, $statusFilter, $discovery);
+        $visible = $shortlistTab
+            ? $this->filterShortlistItems($items, $query, $shortlistFilter)
+            : $this->filterItems($items, $query, $statusFilter, $discovery);
         $targetId = $selectedId ?? array_key_first($visible);
-        $listUrl = '/jobs/' . $jobId . ($discovery ? '/matches' : '');
-        $filterQs = $this->buildFilterQuery($query, $statusFilter);
+        $listUrl = '/jobs/' . $jobId . match ($tab) {
+            'matches' => '/matches',
+            'shortlist' => '/shortlist',
+            default => '',
+        };
+        $detailBase = match ($tab) {
+            'matches' => $listUrl . '/',
+            'shortlist' => $listUrl . '/',
+            default => $listUrl . '/applications/',
+        };
+        $filterQs = $shortlistTab
+            ? $this->buildShortlistQuery($query, $shortlistFilter)
+            : $this->buildFilterQuery($query, $statusFilter);
         if ($targetId !== null && !isset($items[$targetId])) {
             View::render('error.php', [
                 'pageTitle' => 'Không tìm thấy hồ sơ',
@@ -69,7 +105,7 @@ final class ApplicationsController
         }
 
         $selectedDetail = $items[$targetId] ?? null;
-        if (!$discovery && $targetId !== null) {
+        if ($targetId !== null && $tab === 'applications') {
             $detailResult = $this->api->get(
                 '/api/v1/recruiter/applications/' . $targetId . '?job_id=' . $jobId,
                 $token
@@ -79,28 +115,161 @@ final class ApplicationsController
                 return;
             }
             $selectedDetail = $detailResult->data;
+        } elseif ($targetId !== null && $shortlistTab) {
+            $detailResult = $this->api->get($jobPath . '/shortlist/' . $targetId, $token);
+            if (!$detailResult->isOk() || !is_array($detailResult->data)) {
+                $this->handleApiError($detailResult);
+                return;
+            }
+            $selectedDetail = $detailResult->data;
         }
+
+        $savedState = $shortlistTab
+            ? $selectedDetail
+            : ($targetId !== null ? ($savedByTarget[$targetId] ?? null) : null);
+
+        $currentReturnUrl = $targetId !== null
+            ? $detailBase . $targetId . $filterQs
+            : $listUrl . $filterQs;
 
         $ids = array_keys($visible);
         $index = array_search($targetId, $ids, true);
+        $titlePrefix = match ($tab) {
+            'matches' => 'Tìm ứng viên — ',
+            'shortlist' => 'Đã lưu — ',
+            default => '',
+        };
         View::render('review/workspace.php', [
-            'pageTitle' => ($discovery ? 'Tìm ứng viên — ' : '') . ($job['title'] ?? 'Xem hồ sơ'),
+            'pageTitle' => $titlePrefix . ($job['title'] ?? 'Xem hồ sơ'),
             'bodyClass' => $selectedId !== null ? 'reading' : '',
             'job' => $job,
             'tab' => $tab,
             'allCount' => count($items),
             'items' => $visible,
+            'savedByTarget' => $savedByTarget,
+            'savedState' => $savedState,
             'selectedId' => $targetId,
             'selectedDetail' => $selectedDetail,
             'query' => $query,
             'statusFilter' => $statusFilter,
+            'shortlistFilter' => $shortlistFilter,
             'currentIndex' => $index === false ? null : $index,
             'prevId' => $index === false ? null : ($ids[$index - 1] ?? null),
             'nextId' => $index === false ? null : ($ids[$index + 1] ?? null),
             'listUrl' => $listUrl,
-            'detailBase' => $listUrl . ($discovery ? '/' : '/applications/'),
+            'detailBase' => $detailBase,
             'filterQs' => $filterQs,
+            'currentReturnUrl' => $currentReturnUrl,
         ]);
+    }
+
+    public function toggleShortlist(int $jobId): void
+    {
+        $token = $this->requireToken();
+        $returnUrl = $this->safeReturnUrl($jobId, "/jobs/$jobId/shortlist");
+        $target = $this->extractCandidateTarget();
+        $action = $this->postText('action');
+        if ($target === null || !in_array($action, ['save', 'unsave'], true)) {
+            Session::flash('error', 'Yêu cầu lưu hồ sơ không hợp lệ.');
+            $this->redirect($returnUrl);
+        }
+
+        $save = $action === 'save';
+        $payload = $target + ['is_shortlisted' => $save];
+        $result = $this->api->put("/api/v1/recruiter/jobs/$jobId/shortlist", $payload, $token);
+        if (!$result->isOk()) {
+            if ($result->kind === 'unauthorized') {
+                $this->expireSessionAndRedirect();
+            }
+            if ($result->kind === 'forbidden') {
+                $this->handleApiError($result);
+                return;
+            }
+            if ($result->statusCode === 404 || $result->statusCode === 409) {
+                Session::flash('error', 'Hồ sơ hiện không khả dụng để cập nhật trạng thái lưu.');
+                $this->redirect($returnUrl);
+            }
+            $this->handleApiError($result);
+            return;
+        }
+
+        $deleted = is_array($result->data) && !empty($result->data['deleted']);
+        if ($save) {
+            Session::flash('success', 'Đã lưu hồ sơ vào danh sách ưu tiên.');
+        } elseif ($deleted) {
+            Session::flash('success', 'Đã bỏ lưu hồ sơ.');
+            $returnUrl = $this->fallbackIfDeletedShortlistDetail($jobId, $returnUrl);
+        } else {
+            Session::flash('success', 'Đã bỏ lưu khỏi danh sách ưu tiên. Ghi chú nội bộ vẫn được giữ lại.');
+        }
+        $this->redirect($returnUrl);
+    }
+
+    public function savePrivateNote(int $jobId): void
+    {
+        $token = $this->requireToken();
+        $returnUrl = $this->safeReturnUrl($jobId, "/jobs/$jobId/shortlist");
+        $target = $this->extractCandidateTarget();
+        if ($target === null) {
+            Session::flash('error', 'Không xác định được hồ sơ để lưu ghi chú.');
+            $this->redirect($returnUrl);
+        }
+
+        $clear = $this->postText('clear_note') === '1';
+        $note = $clear ? '' : $this->postText('private_note');
+        if (mb_strlen($note, 'UTF-8') > self::MAX_NOTE_LENGTH) {
+            Session::flash('error', 'Ghi chú nội bộ không được vượt quá 2.000 ký tự.');
+            $this->redirect($returnUrl);
+        }
+
+        $payload = $target + ['private_note' => $note === '' ? null : $note];
+        $result = $this->api->put("/api/v1/recruiter/jobs/$jobId/shortlist", $payload, $token);
+        if (!$result->isOk()) {
+            if ($result->kind === 'unauthorized') {
+                $this->expireSessionAndRedirect();
+            }
+            if ($result->kind === 'forbidden') {
+                $this->handleApiError($result);
+                return;
+            }
+            if ($result->statusCode === 404 || $result->statusCode === 409) {
+                Session::flash('error', 'Hồ sơ không còn khả dụng để cập nhật ghi chú.');
+                $this->redirect($returnUrl);
+            }
+            Session::flash('error', $result->errorMessage ?? 'Không thể lưu ghi chú nội bộ.');
+            $this->redirect($returnUrl);
+        }
+
+        $deleted = is_array($result->data) && !empty($result->data['deleted']);
+        if ($deleted) {
+            Session::flash('success', 'Đã xóa ghi chú nội bộ.');
+            $returnUrl = $this->fallbackIfDeletedShortlistDetail($jobId, $returnUrl);
+        } elseif ($note === '') {
+            Session::flash('success', 'Đã xóa ghi chú nội bộ.');
+        } else {
+            Session::flash('success', 'Đã lưu ghi chú nội bộ.');
+        }
+        $this->redirect($returnUrl);
+    }
+
+    public function deleteSavedState(int $jobId, int $stateId): void
+    {
+        $token = $this->requireToken();
+        $result = $this->api->delete("/api/v1/recruiter/jobs/$jobId/shortlist/$stateId", $token);
+        if (!$result->isOk()) {
+            if ($result->kind === 'unauthorized') {
+                $this->expireSessionAndRedirect();
+            }
+            if ($result->kind === 'forbidden' || $result->kind === 'not_found') {
+                $this->handleApiError($result);
+                return;
+            }
+            Session::flash('error', $result->errorMessage ?? 'Không thể xóa mục đã lưu.');
+            $this->redirect("/jobs/$jobId/shortlist/$stateId");
+        }
+
+        Session::flash('success', 'Đã xóa hồ sơ và ghi chú nội bộ khỏi danh sách.');
+        $this->redirect("/jobs/$jobId/shortlist");
     }
 
     public function invite(int $jobId): void
@@ -215,6 +384,43 @@ final class ApplicationsController
         $this->redirect($returnUrl);
     }
 
+    private function extractCandidateTarget(): ?array
+    {
+        foreach (['state_id', 'application_id', 'cv_id'] as $field) {
+            $value = filter_var($_POST[$field] ?? null, FILTER_VALIDATE_INT);
+            if ($value !== false && $value > 0) {
+                return [$field => $value];
+            }
+        }
+        return null;
+    }
+
+    private function safeReturnUrl(int $jobId, string $fallback): string
+    {
+        $candidate = $this->postText('return_to');
+        $pattern = '#^/jobs/' . $jobId . '(?:/(?:applications/\d+|matches(?:/\d+)?|shortlist(?:/\d+)?))?(?:\?[a-zA-Z0-9_=&%+\-.]*)?$#D';
+        return preg_match($pattern, $candidate) === 1 ? $candidate : $fallback;
+    }
+
+    private function fallbackIfDeletedShortlistDetail(int $jobId, string $returnUrl): string
+    {
+        if (preg_match('#^/jobs/' . $jobId . '/shortlist/\d+(\?.*)?$#', $returnUrl, $matches)) {
+            return "/jobs/$jobId/shortlist" . ($matches[1] ?? '');
+        }
+        return $returnUrl;
+    }
+
+    private function indexSavedStates(array $states, string $key): array
+    {
+        $indexed = [];
+        foreach ($states as $state) {
+            if (is_array($state) && isset($state[$key]) && is_int($state[$key])) {
+                $indexed[$state[$key]] = $state;
+            }
+        }
+        return $indexed;
+    }
+
     private function postText(string $field): string
     {
         return is_string($_POST[$field] ?? null) ? trim($_POST[$field]) : '';
@@ -244,6 +450,41 @@ final class ApplicationsController
         return $visible;
     }
 
+    private function filterShortlistItems(array $items, string $query, string $filter): array
+    {
+        $needle = View::normalizeForSearch($query);
+        $visible = [];
+        foreach ($items as $id => $item) {
+            $isShortlisted = !empty($item['is_shortlisted']);
+            $stage = (string) ($item['stage'] ?? 'prospect');
+            if ($filter === 'saved' && !$isShortlisted) {
+                continue;
+            }
+            if ($filter === 'noted' && $isShortlisted) {
+                continue;
+            }
+            if ($filter === 'applicant' && $stage !== 'applicant') {
+                continue;
+            }
+            if ($filter === 'prospect' && $stage === 'applicant') {
+                continue;
+            }
+            if ($needle !== '') {
+                $fields = [
+                    (string) ($item['candidate_name'] ?? ''),
+                    (string) ($item['subtitle'] ?? ''),
+                    (string) ($item['summary'] ?? ''),
+                    (string) ($item['private_note'] ?? ''),
+                ];
+                if (!str_contains(View::normalizeForSearch(implode(' ', $fields)), $needle)) {
+                    continue;
+                }
+            }
+            $visible[$id] = $item;
+        }
+        return $visible;
+    }
+
     private function buildFilterQuery(string $query, string $statusFilter): string
     {
         $params = [];
@@ -252,6 +493,18 @@ final class ApplicationsController
         }
         if ($statusFilter !== '') {
             $params['status'] = $statusFilter;
+        }
+        return $params === [] ? '' : '?' . http_build_query($params);
+    }
+
+    private function buildShortlistQuery(string $query, string $filter): string
+    {
+        $params = [];
+        if ($query !== '') {
+            $params['q'] = $query;
+        }
+        if ($filter !== '') {
+            $params['filter'] = $filter;
         }
         return $params === [] ? '' : '?' . http_build_query($params);
     }

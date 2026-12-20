@@ -4,8 +4,23 @@ $jobId = (int) ($job['id'] ?? 0);
 $isActive = (($job['status'] ?? 'active') === 'active');
 $jobSkills = isset($job['skills']) && is_array($job['skills']) ? $job['skills'] : [];
 $discovery = $tab === 'matches';
+$shortlistTab = $tab === 'shortlist';
 $statuses = View::applicationStatuses();
-$searchHint = $discovery ? 'Tìm theo tên, ngành, trường hoặc kỹ năng' : 'Tìm theo tên, ngành hoặc email';
+$shortlistFilters = View::shortlistFilters();
+$shortlistCount = (int) ($job['shortlist_count'] ?? 0);
+$noteCount = (int) ($job['note_count'] ?? 0);
+$savedByTarget = $savedByTarget ?? [];
+$shortlistFilter = $shortlistFilter ?? '';
+$searchHint = match ($tab) {
+    'matches' => 'Tìm theo tên, ngành, trường hoặc kỹ năng',
+    'shortlist' => 'Tìm theo tên, kỹ năng hoặc ghi chú nội bộ',
+    default => 'Tìm theo tên, ngành hoặc email',
+};
+$queueLabel = match ($tab) {
+    'matches' => 'Danh sách ứng viên',
+    'shortlist' => 'Danh sách đã lưu và ghi chú nội bộ',
+    default => 'Danh sách đơn ứng tuyển',
+};
 ?>
 <div class="job spread">
   <div>
@@ -64,10 +79,19 @@ $searchHint = $discovery ? 'Tìm theo tên, ngành, trường hoặc kỹ năng'
   <a href="/jobs/<?= $jobId ?>/invitations" <?= $tab === 'invitations' ? 'aria-current="page"' : '' ?>>
     Lời mời<?php if ($tab === 'invitations'): ?> <b><?= count($items) ?></b><?php endif; ?>
   </a>
+  <a href="/jobs/<?= $jobId ?>/shortlist" <?= $shortlistTab ? 'aria-current="page"' : '' ?>>
+    Đã lưu <b><?= $shortlistCount ?></b>
+  </a>
   <?php if ($tab === 'applications'): ?>
     <span class="quiet tab-meta">
       Mới: <?= (int) $job['new_applications'] ?>
       · Phỏng vấn: <?= (int) $job['interview_count'] ?>
+      <?php if ($noteCount > 0): ?> · Ghi chú: <?= $noteCount ?><?php endif; ?>
+    </span>
+  <?php elseif ($shortlistTab): ?>
+    <span class="quiet tab-meta">
+      Đang lưu: <?= $shortlistCount ?>
+      · Có ghi chú: <?= $noteCount ?>
     </span>
   <?php endif; ?>
 </nav>
@@ -85,21 +109,35 @@ if ($tab === 'invitations') {
     Thông tin liên hệ được ẩn cho đến khi sinh viên ứng tuyển hoặc chấp nhận lời mời.
     <a href="/jobs/<?= $jobId ?>/invitations">Xem trạng thái lời mời đã gửi</a>
   </p>
+<?php elseif ($shortlistTab): ?>
+  <p class="quiet discovery-note">
+    Danh sách ưu tiên và ghi chú nội bộ chỉ hiển thị với tài khoản của bạn, không gửi tới sinh viên.
+    Hồ sơ đã bỏ lưu nhưng còn ghi chú vẫn nằm tại đây để bạn chỉnh sửa hoặc xóa.
+  </p>
 <?php endif; ?>
 
 <div class="desk<?= $selectedDetail === null ? ' desk-empty' : '' ?>">
-  <section class="queue panel" aria-label="<?= $discovery ? 'Danh sách ứng viên' : 'Danh sách đơn ứng tuyển' ?>">
+  <section class="queue panel" aria-label="<?= View::e($queueLabel) ?>">
     <?php if ($allCount > 0): ?>
       <form method="get" action="<?= View::e($listUrl) ?>" class="tools line" id="filter-form">
         <label class="search line">
           <span class="sr-only"><?= View::e($searchHint) ?></span>
           <input name="q" type="search" value="<?= View::e($query) ?>" placeholder="<?= View::e($searchHint) ?>">
         </label>
-        <?php if (!$discovery): ?>
+        <?php if ($tab === 'applications'): ?>
           <select name="status" aria-label="Lọc theo trạng thái" data-auto-submit="true">
             <option value="">Tất cả trạng thái</option>
             <?php foreach ($statuses as $code => $label): ?>
               <option value="<?= View::e($code) ?>" <?= $statusFilter === $code ? 'selected' : '' ?>>
+                <?= View::e($label) ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+        <?php elseif ($shortlistTab): ?>
+          <select name="filter" aria-label="Lọc danh sách đã lưu" data-auto-submit="true">
+            <option value="">Tất cả</option>
+            <?php foreach ($shortlistFilters as $code => $label): ?>
+              <option value="<?= View::e($code) ?>" <?= $shortlistFilter === $code ? 'selected' : '' ?>>
                 <?= View::e($label) ?>
               </option>
             <?php endforeach; ?>
@@ -115,8 +153,12 @@ if ($tab === 'invitations') {
           <?php if ($allCount > 0): ?>
             Không có hồ sơ phù hợp với bộ lọc hiện tại.
             <a href="<?= View::e($listUrl) ?>">Xóa bộ lọc</a>
-          <?php elseif (!$discovery): ?>
+          <?php elseif ($tab === 'applications'): ?>
             Chưa có sinh viên nào ứng tuyển vào vị trí này.
+          <?php elseif ($shortlistTab): ?>
+            Chưa có hồ sơ đã lưu hoặc ghi chú nội bộ cho tin này.
+            Bạn có thể lưu ứng viên từ <a href="/jobs/<?= $jobId ?>">Đơn ứng tuyển</a>
+            <?php if ($isActive): ?> hoặc <a href="/jobs/<?= $jobId ?>/matches">Tìm ứng viên</a><?php endif; ?>.
           <?php elseif (!$isActive): ?>
             Tin đã đóng. Mở lại tin để tìm ứng viên.
           <?php else: ?>
@@ -127,16 +169,72 @@ if ($tab === 'invitations') {
 
       <?php foreach ($items as $id => $item): ?>
         <?php
+          $tags = [];
+          $rowStateClass = '';
+          $rowStateLabel = '';
           if ($discovery) {
               $profile = $item['profile'];
               $name = $profile['name'];
               $subtitle = implode(' · ', array_filter([$profile['major'], $profile['university']]));
               $summary = $profile['skills'];
+              $saved = $savedByTarget[$id] ?? null;
+              if ($saved !== null) {
+                  if (!empty($saved['is_shortlisted'])) {
+                      $tags[] = ['saved', 'Đã lưu'];
+                  }
+                  if (($saved['private_note'] ?? null) !== null) {
+                      $tags[] = ['note', 'Có ghi chú'];
+                  }
+              }
+          } elseif ($shortlistTab) {
+              $stage = (string) ($item['stage'] ?? 'prospect');
+              $availability = (string) ($item['availability'] ?? 'available');
+              $name = $item['candidate_name'] ?: "Hồ sơ đã ẩn · #$id";
+              $subtitle = (string) ($item['subtitle'] ?? '');
+              $summary = (string) ($item['summary'] ?? '');
+              if ($summary === '' && ($item['private_note'] ?? null) !== null) {
+                  $summary = 'Ghi chú: ' . $item['private_note'];
+              }
+              if ($stage === 'applicant') {
+                  $appStatus = (string) ($item['application_status'] ?? 'applied');
+                  $rowStateClass = 'status-' . $appStatus;
+                  $rowStateLabel = View::statusLabel($appStatus);
+                  $tags[] = ['stage', 'Đã ứng tuyển'];
+              } elseif ($stage === 'invited') {
+                  $invStatus = (string) ($item['invitation_status'] ?? 'pending');
+                  $rowStateClass = 'status-' . $invStatus;
+                  $rowStateLabel = View::invitationStatusLabel($invStatus);
+                  $tags[] = ['stage', 'Tiềm năng · Đã mời'];
+              } else {
+                  $tags[] = ['stage', 'Tiềm năng'];
+              }
+              if ($availability === 'unpublished') {
+                  $tags[] = ['muted', 'Hồ sơ đã ẩn'];
+              } elseif ($availability === 'job_closed') {
+                  $tags[] = ['muted', 'Tin đã đóng'];
+              }
+              if (empty($item['is_shortlisted'])) {
+                  $tags[] = ['note', 'Chỉ có ghi chú'];
+              } elseif (($item['private_note'] ?? null) !== null) {
+                  $tags[] = ['note', 'Có ghi chú'];
+              }
           } else {
               $name = $item['student_name'] ?: $item['student_email'];
               $subtitle = ($item['student_major'] ?: 'Chưa cập nhật ngành') . ' · Năm ' . (int) $item['student_year'];
               $summary = $item['has_cv_snapshot'] ? 'Có CV đính kèm' : 'Chưa có CV';
+              $rowStateClass = 'status-' . $item['application_status'];
+              $rowStateLabel = View::statusLabel($item['application_status']);
+              $saved = $savedByTarget[$id] ?? null;
+              if ($saved !== null) {
+                  if (!empty($saved['is_shortlisted'])) {
+                      $tags[] = ['saved', 'Đã lưu'];
+                  }
+                  if (($saved['private_note'] ?? null) !== null) {
+                      $tags[] = ['note', 'Có ghi chú'];
+                  }
+              }
           }
+          $initials = ($shortlistTab && empty($item['candidate_name'])) ? '?' : View::initials($name);
         ?>
         <a
           class="person"
@@ -144,19 +242,26 @@ if ($tab === 'invitations') {
           <?= $id === $selectedId ? 'aria-current="page"' : '' ?>
         >
           <span class="initials" aria-hidden="true" style="<?= View::e(View::avatarStyle($id)) ?>">
-            <?= View::e(View::initials($name)) ?>
+            <?= View::e($initials) ?>
           </span>
           <span class="summary">
             <span class="spread">
               <strong><?= View::e($name) ?></strong>
-              <?php if (!$discovery): ?>
-                <span class="state status-<?= View::e($item['application_status']) ?>">
-                  <?= View::e(View::statusLabel($item['application_status'])) ?>
+              <?php if ($rowStateLabel !== ''): ?>
+                <span class="state <?= View::e($rowStateClass) ?>">
+                  <?= View::e($rowStateLabel) ?>
                 </span>
               <?php endif; ?>
             </span>
             <?php if ($subtitle !== ''): ?><small><?= View::e($subtitle) ?></small><?php endif; ?>
             <?php if ($summary !== ''): ?><span class="skills"><?= View::e($summary) ?></span><?php endif; ?>
+            <?php if ($tags !== []): ?>
+              <span class="meta-tags">
+                <?php foreach ($tags as [$tagKind, $tagLabel]): ?>
+                  <span class="tag tag-<?= View::e($tagKind) ?>"><?= View::e($tagLabel) ?></span>
+                <?php endforeach; ?>
+              </span>
+            <?php endif; ?>
           </span>
         </a>
       <?php endforeach; ?>
@@ -164,12 +269,21 @@ if ($tab === 'invitations') {
   </section>
 
   <?php if ($selectedDetail !== null): ?>
+    <?php
+      if ($discovery) {
+          $barMeta = 'Hồ sơ đã công bố';
+      } elseif ($shortlistTab) {
+          $barMeta = !empty($selectedDetail['is_shortlisted'])
+              ? 'Đã lưu ' . View::e(View::formatDateTime($selectedDetail['shortlisted_at'] ?? $selectedDetail['updated_at']))
+              : 'Ghi chú nội bộ · Cập nhật ' . View::e(View::formatDateTime($selectedDetail['updated_at']));
+      } else {
+          $barMeta = 'Ứng tuyển ' . View::e(View::formatDateTime($selectedDetail['applied_at']));
+      }
+    ?>
     <section class="panel dossier" id="profile" aria-label="Chi tiết hồ sơ">
       <div class="bar spread">
         <a class="line back" href="<?= View::e($listUrl . $filterQs) ?>">← Danh sách</a>
-        <span class="quiet">
-          <?= $discovery ? 'Hồ sơ đã công bố' : 'Ứng tuyển ' . View::e(View::formatDateTime($selectedDetail['applied_at'])) ?>
-        </span>
+        <span class="quiet"><?= $barMeta ?></span>
         <div class="line">
           <?php if ($currentIndex !== null): ?>
             <small><?= $currentIndex + 1 ?> / <?= count($items) ?></small>

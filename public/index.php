@@ -122,6 +122,28 @@ if (preg_match('#^/jobs/(\d+)/matches(?:/(\d+))?$#', $path, $matches) && $method
     exit;
 }
 
+if (preg_match('#^/jobs/(\d+)/shortlist(?:/(\d+))?$#', $path, $matches)) {
+    $jobId = (int) $matches[1];
+    if ($method === 'GET') {
+        $applications->workspace($jobId, isset($matches[2]) ? (int) $matches[2] : null, 'shortlist');
+        exit;
+    }
+    if ($method === 'POST' && !isset($matches[2])) {
+        $applications->toggleShortlist($jobId);
+        exit;
+    }
+}
+
+if (preg_match('#^/jobs/(\d+)/shortlist/(\d+)/delete$#', $path, $matches) && $method === 'POST') {
+    $applications->deleteSavedState((int) $matches[1], (int) $matches[2]);
+    exit;
+}
+
+if (preg_match('#^/jobs/(\d+)/notes$#', $path, $matches) && $method === 'POST') {
+    $applications->savePrivateNote((int) $matches[1]);
+    exit;
+}
+
 if (preg_match('#^/jobs/(\d+)/invitations$#', $path, $matches)) {
     if ($method === 'GET') {
         $applications->workspace((int) $matches[1], null, 'invitations');
