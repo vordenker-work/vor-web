@@ -63,6 +63,13 @@ if ($discovery) {
 }
 $initials = ($shortlistTab && $availability !== 'available') ? '?' : View::initials($name);
 $canToggleShortlist = $availability === 'available' || $isShortlisted;
+$applicantAppId = $isApplicantDossier
+    ? (int) ($shortlistTab ? ($selectedDetail['application_id'] ?? 0) : $selectedId)
+    : 0;
+$emailDraftUrl = $applicantAppId > 0
+    ? "/jobs/$jobId/applications/$applicantAppId/email"
+        . ($shortlistTab ? '?back=' . rawurlencode($currentReturnUrl) : '')
+    : null;
 $confirmDelete = !empty($confirmDelete) && $shortlistTab && $privateNote !== '';
 $filterQs = isset($filterQs) && is_string($filterQs) ? $filterQs : '';
 $confirmDeleteUrl = "/jobs/$jobId/shortlist/$selectedId" . ($filterQs === '' ? '?confirm_delete=1' : $filterQs . '&confirm_delete=1');
@@ -100,6 +107,9 @@ $confirmDeleteUrl = "/jobs/$jobId/shortlist/$selectedId" . ($filterQs === '' ? '
     </div>
 
     <div class="line dossier-actions">
+      <?php if ($emailDraftUrl !== null): ?>
+        <a class="btn" href="<?= View::e($emailDraftUrl) ?>">Soạn thư</a>
+      <?php endif; ?>
       <?php if ($canToggleShortlist): ?>
         <form method="post" action="/jobs/<?= $jobId ?>/shortlist" class="inline-form">
           <input type="hidden" name="_csrf" value="<?= View::e(Session::csrfToken()) ?>">

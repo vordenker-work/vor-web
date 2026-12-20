@@ -295,6 +295,10 @@ article { padding: 23px 26px; }
 .unavailable-notice p + p { margin-top: 6px; }
 .unavailable-notice a { color: var(--blue); font-weight: 600; }
 .unavailable-notice a:hover { text-decoration: underline; }
+.email-draft-notice { border-color: #cbd9ff; background: var(--tint); }
+.template-switch { margin-bottom: 16px; flex-wrap: wrap; gap: 8px; }
+.back-link { color: var(--blue); font-weight: 600; display: inline-block; margin-bottom: 6px; }
+.back-link:hover { text-decoration: underline; }
 
 .stage-bar {
   margin-bottom: 18px;

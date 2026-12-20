@@ -165,6 +165,47 @@ final class ApplicationsController
         ]);
     }
 
+    public function emailDraft(int $jobId, int $applicationId): void
+    {
+        $token = $this->requireToken();
+        header('Cache-Control: private, no-store');
+
+        $jobResult = $this->api->get('/api/v1/recruiter/jobs/' . $jobId, $token);
+        if (!$jobResult->isOk() || !is_array($jobResult->data)) {
+            $this->handleApiError($jobResult);
+            return;
+        }
+
+        $detailResult = $this->api->get(
+            '/api/v1/recruiter/applications/' . $applicationId . '?job_id=' . $jobId,
+            $token
+        );
+        if (!$detailResult->isOk() || !is_array($detailResult->data)) {
+            $this->handleApiError($detailResult);
+            return;
+        }
+
+        $requestedTemplate = is_string($_GET['template'] ?? null) ? trim($_GET['template']) : null;
+        $draft = EmailDraft::build(
+            $detailResult->data,
+            $jobResult->data,
+            Session::recruiter(),
+            $requestedTemplate !== '' ? $requestedTemplate : null,
+        );
+
+        $defaultBack = "/jobs/$jobId/applications/$applicationId";
+        $rawBack = is_string($_GET['back'] ?? null) ? trim($_GET['back']) : '';
+        $backUrl = $this->validateJobReturnUrl($jobId, $rawBack, $defaultBack);
+
+        View::render('review/email_draft.php', [
+            'pageTitle' => 'Soạn thư — ' . ($detailResult->data['student_name'] ?: $detailResult->data['student_email']),
+            'job' => $jobResult->data,
+            'application' => $detailResult->data,
+            'draft' => $draft,
+            'backUrl' => $backUrl,
+        ]);
+    }
+
     public function exportCsv(int $jobId): void
     {
         $token = $this->requireToken();
@@ -451,7 +492,11 @@ final class ApplicationsController
 
     private function safeReturnUrl(int $jobId, string $fallback): string
     {
-        $candidate = $this->postText('return_to');
+        return $this->validateJobReturnUrl($jobId, $this->postText('return_to'), $fallback);
+    }
+
+    private function validateJobReturnUrl(int $jobId, string $candidate, string $fallback): string
+    {
         $pattern = '#^/jobs/' . $jobId . '(?:/(?:applications/\d+|matches(?:/\d+)?|shortlist(?:/\d+)?))?(?:\?[a-zA-Z0-9_=&%+\-.]*)?$#D';
         return preg_match($pattern, $candidate) === 1 ? $candidate : $fallback;
     }

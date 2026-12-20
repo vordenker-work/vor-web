@@ -6,6 +6,7 @@ require_once __DIR__ . '/../src/Config.php';
 require_once __DIR__ . '/../src/Session.php';
 require_once __DIR__ . '/../src/ApiClient.php';
 require_once __DIR__ . '/../src/CsvExporter.php';
+require_once __DIR__ . '/../src/EmailDraft.php';
 require_once __DIR__ . '/../src/View.php';
 require_once __DIR__ . '/../src/AuthController.php';
 require_once __DIR__ . '/../src/JobsController.php';
@@ -163,6 +164,11 @@ if (preg_match('#^/jobs/(\d+)/invitations/(\d+)/withdraw$#', $path, $matches) &&
 
 if (preg_match('#^/jobs/(\d+)/applications/export\.csv$#', $path, $matches) && $method === 'GET') {
     $applications->exportCsv((int) $matches[1]);
+    exit;
+}
+
+if (preg_match('#^/jobs/(\d+)/applications/(\d+)/email$#', $path, $matches) && $method === 'GET') {
+    $applications->emailDraft((int) $matches[1], (int) $matches[2]);
     exit;
 }
 

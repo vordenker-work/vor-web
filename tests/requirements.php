@@ -5,6 +5,7 @@ declare(strict_types=1);
 require __DIR__ . '/../src/View.php';
 require __DIR__ . '/../src/Session.php';
 require __DIR__ . '/../src/CsvExporter.php';
+require __DIR__ . '/../src/EmailDraft.php';
 
 function check(bool $ok, string $message): void
 {
@@ -94,6 +95,7 @@ foreach ([false, true] as $discovery) {
     check(str_contains($html, 'name="cv_id" value="7"') === $discovery, 'Missing invitation recipient');
     check(str_contains($html, 'name="interview_time"') === !$discovery, 'Wrong interview form');
     check(str_contains($html, 'Lịch sử ứng tuyển') === !$discovery, 'Wrong history visibility');
+    check(str_contains($html, 'href="/jobs/2/applications/7/email"') === !$discovery, 'Soạn thư must appear only for applicants');
     if (!$discovery) {
         check(str_contains($html, '09/08/2030 14:30'), 'Interview should display in Vietnam time');
         check(str_contains($html, 'value="2030-08-09T14:30"') && str_contains($html, 'value="Phòng A &amp; B"'),
@@ -233,4 +235,45 @@ check(str_starts_with($emptyCsv, CsvExporter::UTF8_BOM) && str_contains($emptyCs
 $filename = CsvExporter::safeFilename(7, 'Thực tập sinh AI / "Backend" ..\\test', new DateTimeImmutable('2030-08-09T00:00:00Z'));
 check($filename === 'ung-vien-tin-7-thuc-tap-sinh-ai-backend-test-20300809.csv', 'Unsafe CSV filename: ' . $filename);
 
-echo "Dossiers, invitations, shortlists, CSV export and timelines passed rendering and escaping checks\n";
+// Email draft checks: recipient/header injection prevention, status-aligned wording, interview details, URL encoding.
+check(EmailDraft::sanitizeRecipient("victim@example.com\r\nBcc: evil@example.com") === null, 'CRLF email injection allowed');
+check(EmailDraft::sanitizeRecipient('a@example.com, b@example.com') === null, 'Multi-recipient email allowed');
+check(EmailDraft::sanitizeRecipient('student@example.com') === 'student@example.com', 'Valid email rejected');
+
+$interviewDraft = EmailDraft::build(
+    [
+        'application_id' => 7,
+        'student_name' => "Nguyễn\r\nAn",
+        'student_email' => 'an@example.com',
+        'application_status' => 'interview',
+        'private_note' => 'SECRET_PRIVATE_NOTE',
+        'events' => [
+            ['status' => 'applied', 'interview_time' => null, 'interview_location' => null],
+            [
+                'status' => 'interview',
+                'interview_time' => '2030-08-09T07:30:00Z',
+                'interview_location' => "Phòng A & B\r\nTầng 3",
+            ],
+        ],
+    ],
+    ['title' => "Backend\nIntern", 'company' => 'Công ty A & B'],
+    ['name' => 'Trần Ngọc', 'title' => 'HR Lead', 'company_name' => 'Công ty A & B'],
+);
+check($interviewDraft['template'] === 'interview', 'Interview status should default to interview template');
+check(!str_contains($interviewDraft['subject'], "\r") && !str_contains($interviewDraft['subject'], "\n"), 'Subject newline not stripped');
+check(str_contains($interviewDraft['body'], '09/08/2030 14:30') && str_contains($interviewDraft['body'], 'Phòng A & B Tầng 3'), 'Confirmed interview details missing');
+check(!str_contains($interviewDraft['body'], 'SECRET_PRIVATE_NOTE'), 'Private note leaked into email draft');
+check(str_starts_with((string) $interviewDraft['mailto'], 'mailto:an%40example.com?subject='), 'Malformed mailto URI');
+check(str_contains((string) $interviewDraft['mailto'], 'body='), 'Missing mailto body');
+
+// An applied application must NOT allow forcing an unrecorded outcome template.
+$appliedDraft = EmailDraft::build(
+    ['student_name' => 'Lan', 'student_email' => 'lan@example.com', 'application_status' => 'applied', 'events' => []],
+    ['title' => 'Frontend', 'company' => 'Co'],
+    ['name' => 'HR', 'title' => 'HR'],
+    'accepted',
+);
+check($appliedDraft['template'] === 'acknowledgement', 'Unrecorded accepted template must not be allowed for applied status');
+check(!str_contains($appliedDraft['body'], 'trúng tuyển'), 'Applied draft implied unrecorded outcome');
+
+echo "Dossiers, invitations, shortlists, CSV export, email drafts and timelines passed rendering and escaping checks\n";

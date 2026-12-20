@@ -449,6 +449,42 @@ def export_csv_check(a, b, job, applicant_note):
     assert len(empty_rows) == 1 and empty_rows[0][0] == "Mã đơn"
 
 
+def email_drafts_check(a, b, job, app, recruiter, applicant_note):
+    email_url = app + "/email"
+    # Applicant dossier and shortlist applicant dossier expose Soạn thư.
+    assert f'href="{email_url}"' in a.get(app).raise_for_status().text
+    shortlist_html = a.get(job + "/shortlist").raise_for_status().text
+    assert f'href="{email_url}?back=' in shortlist_html
+    # Discovery prospect dossiers never expose Soạn thư.
+    matches_html = a.get(job + "/matches").raise_for_status().text
+    assert "/email" not in matches_html and "Soạn thư" not in matches_html
+    # Recruiter isolation on email draft route.
+    assert b.get(email_url).status_code == 403
+
+    # Applicant currently has status="interview" with no scheduled time/location -> must not invent fake schedule.
+    draft_page = a.get(email_url).raise_for_status()
+    assert "no-store" in draft_page.headers["cache-control"]
+    assert "applicant@example.com" in draft_page.text
+    assert "Thư nháp chưa được gửi" in draft_page.text
+    assert "mailto:applicant%40example.com?subject=" in draft_page.text
+    assert "Mời phỏng vấn" in draft_page.text
+    assert "thống nhất thời gian và địa điểm" in draft_page.text
+    assert applicant_note not in draft_page.text
+
+    # Switching to acknowledgement template works without JS.
+    ack_page = a.get(email_url, params={"template": "acknowledgement"}).raise_for_status().text
+    assert "Xác nhận đã tiếp nhận hồ sơ" in ack_page
+
+    # Invited applicant who has confirmed interview time + location includes them verbatim in draft & mailto.
+    job_id = int(job.rsplit("/", 1)[1])
+    all_apps = a.get(f"/api/v1/recruiter/applications?job_id={job_id}", headers=recruiter).raise_for_status().json()
+    scheduled_app = next(item for item in all_apps if item["student_email"] == "invited@example.com")
+    sched_page = a.get(f"{job}/applications/{scheduled_app['application_id']}/email").raise_for_status().text
+    assert "mailto:invited%40example.com?subject=" in sched_page
+    assert "09/08/2030 14:30" in sched_page and "Phòng A &amp; B" in sched_page
+    assert "Mang theo" not in sched_page  # Interview event note is separate; draft stays clean & factual.
+
+
 def workflow(a, b):
     company = {"company_name": "Studio first", "company_location": "Đà Nẵng"}
     token, recruiter, credentials = register(a, "first", company)
@@ -502,6 +538,7 @@ def workflow(a, b):
     invitations(a, b, job, recruiter)
     token = shortlists(a, b, job, app, applicant, recruiter, credentials, token, other)
     export_csv_check(a, b, job, "Nội bộ <app> & vòng kỹ thuật")
+    email_drafts_check(a, b, job, app, recruiter, "Nội bộ <app> & vòng kỹ thuật")
     assert a.post(job + "/status", data={"_csrf": token, "status": "closed"}).status_code == 303
     assert a.get(api).json()["status"] == "closed"
     assert a.get("/api/v1/recruiter" + job + "/matches", headers=recruiter).json() == []
