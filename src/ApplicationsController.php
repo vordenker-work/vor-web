@@ -132,6 +132,7 @@ final class ApplicationsController
             ? $detailBase . $targetId . $filterQs
             : $listUrl . $filterQs;
 
+        $confirmDelete = $shortlistTab && (($_GET['confirm_delete'] ?? '') === '1');
         $ids = array_keys($visible);
         $index = array_search($targetId, $ids, true);
         $titlePrefix = match ($tab) {
@@ -150,6 +151,7 @@ final class ApplicationsController
             'savedState' => $savedState,
             'selectedId' => $targetId,
             'selectedDetail' => $selectedDetail,
+            'confirmDelete' => $confirmDelete,
             'query' => $query,
             'statusFilter' => $statusFilter,
             'shortlistFilter' => $shortlistFilter,
@@ -255,6 +257,19 @@ final class ApplicationsController
     public function deleteSavedState(int $jobId, int $stateId): void
     {
         $token = $this->requireToken();
+        $detail = $this->api->get("/api/v1/recruiter/jobs/$jobId/shortlist/$stateId", $token);
+        if (!$detail->isOk() || !is_array($detail->data)) {
+            $this->handleApiError($detail);
+            return;
+        }
+
+        $hasNote = is_string($detail->data['private_note'] ?? null) && trim($detail->data['private_note']) !== '';
+        $confirmed = $this->postText('confirm_delete') === '1';
+        if ($hasNote && !$confirmed) {
+            Session::flash('info', 'Mục này có ghi chú nội bộ. Vui lòng xác nhận trước khi xóa vĩnh viễn.');
+            $this->redirect("/jobs/$jobId/shortlist/$stateId?confirm_delete=1");
+        }
+
         $result = $this->api->delete("/api/v1/recruiter/jobs/$jobId/shortlist/$stateId", $token);
         if (!$result->isOk()) {
             if ($result->kind === 'unauthorized') {
@@ -268,7 +283,12 @@ final class ApplicationsController
             $this->redirect("/jobs/$jobId/shortlist/$stateId");
         }
 
-        Session::flash('success', 'Đã xóa hồ sơ và ghi chú nội bộ khỏi danh sách.');
+        Session::flash(
+            'success',
+            $hasNote
+                ? 'Đã xóa vĩnh viễn hồ sơ và ghi chú nội bộ khỏi danh sách.'
+                : 'Đã xóa hồ sơ khỏi danh sách.'
+        );
         $this->redirect("/jobs/$jobId/shortlist");
     }
 

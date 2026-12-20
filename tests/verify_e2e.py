@@ -375,12 +375,23 @@ def shortlists(a, b, job, app, applicant, recruiter, credentials, token, other):
     assert "Phạm Quân" not in after_unpublish and "Distributed SQL engine" not in after_unpublish
     assert "Ưu tiên &lt;prospect&gt; &amp; hỏi thêm SQL" in after_unpublish
     assert "Chỉ có ghi chú" in after_unpublish
+    assert f'href="{state_url}?confirm_delete=1"' in after_unpublish
+    assert "Xóa hồ sơ &amp; ghi chú" in after_unpublish
 
-    # Clearing the note on the unsaved unpublished prospect deletes the record cleanly (no orphan).
-    cleared = a.post(job + "/notes", data={
-        "_csrf": token, "state_id": prospect_state["id"], "clear_note": "1", "return_to": state_url,
-    })
-    assert cleared.status_code == 303 and cleared.headers["location"] == tab
+    # Unconfirmed POST to delete must NOT delete an entry containing a private note.
+    unconfirmed = a.post(state_url + "/delete", data={"_csrf": token})
+    assert unconfirmed.status_code == 303 and unconfirmed.headers["location"] == state_url + "?confirm_delete=1"
+    confirm_page = a.get(state_url + "?confirm_delete=1").raise_for_status().text
+    assert "Xác nhận xóa vĩnh viễn hồ sơ và ghi chú nội bộ?" in confirm_page
+    assert f'href="{state_url}"' in confirm_page  # Cancel path
+    assert "Ưu tiên &lt;prospect&gt; &amp; hỏi thêm SQL" in confirm_page
+
+    # Another recruiter cannot confirm-delete either.
+    assert b.post(state_url + "/delete", data={"_csrf": other, "confirm_delete": "1"}).status_code == 403
+
+    # Confirmed permanent deletion removes both entry and note cleanly (no orphan).
+    confirmed = a.post(state_url + "/delete", data={"_csrf": token, "confirm_delete": "1"})
+    assert confirmed.status_code == 303 and confirmed.headers["location"] == tab
     assert a.get(state_url).status_code == 404
     remaining = a.get("/api/v1/recruiter" + tab, headers=recruiter).raise_for_status().json()
     assert len(remaining) == 1 and remaining[0]["application_id"] == app_id

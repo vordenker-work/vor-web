@@ -63,6 +63,9 @@ if ($discovery) {
 }
 $initials = ($shortlistTab && $availability !== 'available') ? '?' : View::initials($name);
 $canToggleShortlist = $availability === 'available' || $isShortlisted;
+$confirmDelete = !empty($confirmDelete) && $shortlistTab && $privateNote !== '';
+$filterQs = isset($filterQs) && is_string($filterQs) ? $filterQs : '';
+$confirmDeleteUrl = "/jobs/$jobId/shortlist/$selectedId" . ($filterQs === '' ? '?confirm_delete=1' : $filterQs . '&confirm_delete=1');
 ?>
 <article>
   <div class="identity-row spread">
@@ -109,13 +112,39 @@ $canToggleShortlist = $availability === 'available' || $isShortlisted;
         </form>
       <?php endif; ?>
       <?php if ($shortlistTab && $availability !== 'available'): ?>
-        <form method="post" action="/jobs/<?= $jobId ?>/shortlist/<?= $selectedId ?>/delete" class="inline-form">
-          <input type="hidden" name="_csrf" value="<?= View::e(Session::csrfToken()) ?>">
-          <button type="submit" class="btn">Xóa khỏi danh sách</button>
-        </form>
+        <?php if ($privateNote !== ''): ?>
+          <?php if (!$confirmDelete): ?>
+            <a class="btn btn-danger-outline" href="<?= View::e($confirmDeleteUrl) ?>">Xóa hồ sơ &amp; ghi chú</a>
+          <?php endif; ?>
+        <?php else: ?>
+          <form method="post" action="/jobs/<?= $jobId ?>/shortlist/<?= $selectedId ?>/delete" class="inline-form">
+            <input type="hidden" name="_csrf" value="<?= View::e(Session::csrfToken()) ?>">
+            <button type="submit" class="btn">Xóa khỏi danh sách</button>
+          </form>
+        <?php endif; ?>
       <?php endif; ?>
     </div>
   </div>
+
+  <?php if ($confirmDelete): ?>
+    <div class="confirm-delete-panel" role="alertdialog" aria-labelledby="confirm-delete-title">
+      <h3 id="confirm-delete-title">Xác nhận xóa vĩnh viễn hồ sơ và ghi chú nội bộ?</h3>
+      <p>
+        Thao tác này sẽ xóa cả mục đã lưu lẫn toàn bộ ghi chú nội bộ của bạn cho hồ sơ này và không thể hoàn tác.
+        <?php if ($isShortlisted): ?>
+          Nếu chỉ muốn gỡ khỏi danh sách ưu tiên mà vẫn giữ ghi chú, hãy chọn <strong>Bỏ lưu</strong>.
+        <?php endif; ?>
+      </p>
+      <div class="form-actions">
+        <form method="post" action="/jobs/<?= $jobId ?>/shortlist/<?= $selectedId ?>/delete" class="inline-form">
+          <input type="hidden" name="_csrf" value="<?= View::e(Session::csrfToken()) ?>">
+          <input type="hidden" name="confirm_delete" value="1">
+          <button type="submit" class="btn btn-danger">Xác nhận xóa vĩnh viễn</button>
+        </form>
+        <a class="btn" href="<?= View::e("/jobs/$jobId/shortlist/$selectedId" . $filterQs) ?>">Hủy</a>
+      </div>
+    </div>
+  <?php endif; ?>
 
   <?php if ($shortlistTab && $availability !== 'available'): ?>
     <div class="unavailable-notice">
@@ -123,13 +152,19 @@ $canToggleShortlist = $availability === 'available' || $isShortlisted;
         <p>
           <strong>Sinh viên đã thu hồi hồ sơ công bố.</strong>
           Thông tin hồ sơ công khai không còn hiển thị để tôn trọng quyền riêng tư của sinh viên.
-          Bạn vẫn có thể xem, chỉnh sửa hoặc xóa ghi chú nội bộ của mình bên dưới.
+          <?php if ($isShortlisted): ?>
+            <strong>Bỏ lưu</strong> sẽ giữ nguyên ghi chú nội bộ;
+          <?php endif; ?>
+          bạn vẫn có thể xem, chỉnh sửa hoặc xóa ghi chú bên dưới.
         </p>
       <?php else: ?>
         <p>
           <strong>Tin tuyển dụng đã đóng.</strong>
           Hồ sơ ứng viên tiềm năng (chưa ứng tuyển) tạm ẩn khi tin đóng.
-          Bạn vẫn có thể xem, chỉnh sửa hoặc xóa ghi chú nội bộ của mình bên dưới.
+          <?php if ($isShortlisted): ?>
+            <strong>Bỏ lưu</strong> sẽ giữ nguyên ghi chú nội bộ;
+          <?php endif; ?>
+          bạn vẫn có thể xem, chỉnh sửa hoặc xóa ghi chú bên dưới.
         </p>
       <?php endif; ?>
       <?php if ($stage === 'invited'): ?>

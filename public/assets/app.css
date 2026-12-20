@@ -251,6 +251,20 @@ article { padding: 23px 26px; }
 .dossier-actions { flex-wrap: wrap; }
 .btn-saved { border-color: #b7c8f8; background: var(--tint); color: var(--blue); }
 .btn-saved:hover { background: #e1ebff; }
+.btn-danger { color: #fff; background: var(--red); border-color: var(--red); }
+.btn-danger:hover { background: #912018; }
+.btn-danger-outline { color: var(--red); border-color: #f3c4c0; background: #fff; }
+.btn-danger-outline:hover { background: #fef3f2; }
+
+.confirm-delete-panel {
+  margin-bottom: 18px;
+  padding: 15px 16px;
+  border-radius: 10px;
+  border: 1px solid #f3c4c0;
+  background: #fef3f2;
+}
+.confirm-delete-panel h3 { color: var(--red); }
+.confirm-delete-panel p { margin-top: 6px; font-size: 13px; color: var(--ink); max-width: 68ch; }
 
 .meta-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; align-items: center; }
 .dossier-tags { margin-top: 8px; }
