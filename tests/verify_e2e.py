@@ -398,6 +398,57 @@ def shortlists(a, b, job, app, applicant, recruiter, credentials, token, other):
     return token
 
 
+def export_csv_check(a, b, job, applicant_note):
+    export_base = job + "/applications/export.csv"
+    assert b.get(export_base).status_code == 403
+
+    # Add a formula-injection & multiline applicant to verify server-side sanitization end-to-end.
+    tricky = student(a, "tricky")
+    tricky_apply = a.post("/api/v1" + job + "/apply", headers=tricky, json={
+        "display_name": '   =SUM(1,1), "Trần"',
+        "major": "Kỹ thuật\nphần mềm",
+        "student_year": 4,
+    })
+    assert tricky_apply.status_code == 201
+
+    # Filtered workspace page exposes the matching CSV export link.
+    filtered_page = a.get(job, params={"q": "tricky", "status": "applied"}).raise_for_status().text
+    assert f'href="{export_base}?q=tricky&amp;status=applied"' in filtered_page
+
+    # Export with combined search + status filter returns only the matching row, sanitized.
+    res = a.get(export_base, params={"q": "tricky", "status": "applied"}).raise_for_status()
+    assert "text/csv" in res.headers["content-type"].lower()
+    assert "utf-8" in res.headers["content-type"].lower()
+    assert "no-store" in res.headers["cache-control"]
+    assert "attachment; filename=\"ung-vien-tin-" in res.headers["content-disposition"]
+    assert res.content.startswith(b"\xef\xbb\xbf")
+
+    import csv as csv_mod, io
+    rows = list(csv_mod.reader(io.StringIO(res.content.decode("utf-8-sig"))))
+    assert rows[0] == [
+        "Mã đơn", "Họ và tên", "Email", "Chuyên ngành", "Năm học",
+        "Vị trí ứng tuyển", "Công ty", "Trạng thái", "Ngày ứng tuyển", "Có CV đính kèm",
+    ]
+    assert len(rows) == 2
+    assert rows[1][1] == '\'   =SUM(1,1), "Trần"'
+    assert rows[1][2] == "tricky@example.com"
+    assert rows[1][3] == "Kỹ thuật\nphần mềm"
+    assert rows[1][7] == "Mới"
+    assert rows[1][9] == "Chưa có"
+
+    # Unfiltered export excludes private notes, raw CV snapshots and discovery-only prospects.
+    full = a.get(export_base).raise_for_status().content.decode("utf-8-sig")
+    assert applicant_note not in full
+    assert "Project Test A" not in full
+    assert "Ngọc Lan" not in full
+    assert "Phỏng vấn" in full
+
+    # Empty filtered export returns header-only CSV cleanly.
+    empty = a.get(export_base, params={"q": "khongtontai"}).raise_for_status()
+    empty_rows = list(csv_mod.reader(io.StringIO(empty.content.decode("utf-8-sig"))))
+    assert len(empty_rows) == 1 and empty_rows[0][0] == "Mã đơn"
+
+
 def workflow(a, b):
     company = {"company_name": "Studio first", "company_location": "Đà Nẵng"}
     token, recruiter, credentials = register(a, "first", company)
@@ -450,6 +501,7 @@ def workflow(a, b):
     discovery(a, b, job, recruiter, second_recruiter)
     invitations(a, b, job, recruiter)
     token = shortlists(a, b, job, app, applicant, recruiter, credentials, token, other)
+    export_csv_check(a, b, job, "Nội bộ <app> & vòng kỹ thuật")
     assert a.post(job + "/status", data={"_csrf": token, "status": "closed"}).status_code == 303
     assert a.get(api).json()["status"] == "closed"
     assert a.get("/api/v1/recruiter" + job + "/matches", headers=recruiter).json() == []

@@ -83,10 +83,19 @@ $queueLabel = match ($tab) {
     Đã lưu <b><?= $shortlistCount ?></b>
   </a>
   <?php if ($tab === 'applications'): ?>
-    <span class="quiet tab-meta">
-      Mới: <?= (int) $job['new_applications'] ?>
-      · Phỏng vấn: <?= (int) $job['interview_count'] ?>
-      <?php if ($noteCount > 0): ?> · Ghi chú: <?= $noteCount ?><?php endif; ?>
+    <span class="quiet tab-meta line">
+      <span>
+        Mới: <?= (int) $job['new_applications'] ?>
+        · Phỏng vấn: <?= (int) $job['interview_count'] ?>
+        <?php if ($noteCount > 0): ?> · Ghi chú: <?= $noteCount ?><?php endif; ?>
+      </span>
+      <?php if ($items !== []): ?>
+        <a
+          class="btn btn-compact"
+          href="/jobs/<?= $jobId ?>/applications/export.csv<?= View::e($filterQs) ?>"
+          download
+        >Xuất CSV</a>
+      <?php endif; ?>
     </span>
   <?php elseif ($shortlistTab): ?>
     <span class="quiet tab-meta">

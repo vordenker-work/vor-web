@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/../src/View.php';
 require __DIR__ . '/../src/Session.php';
+require __DIR__ . '/../src/CsvExporter.php';
 
 function check(bool $ok, string $message): void
 {
@@ -182,4 +183,54 @@ check(str_contains($confirmHtml, 'action="/jobs/2/shortlist/19/delete"'), 'Missi
 check(str_contains($confirmHtml, 'name="confirm_delete" value="1"'), 'Missing confirm_delete hidden field');
 check(str_contains($confirmHtml, 'href="/jobs/2/shortlist/19"'), 'Missing cancel link');
 
-echo "Dossiers, invitations, shortlists and timelines passed rendering and escaping checks\n";
+// CSV exporter checks: UTF-8 BOM, quoting, multiline, Vietnamese labels, formula injection defence.
+check(CsvExporter::sanitizeCell('=SUM(A1:A2)') === "'=SUM(A1:A2)", 'Direct = formula not neutralized');
+check(CsvExporter::sanitizeCell('   +1+1') === "'   +1+1", 'Space-prefixed + formula not neutralized');
+check(CsvExporter::sanitizeCell("\t-2+3") === "'\t-2+3", 'Tab-prefixed formula not neutralized');
+check(CsvExporter::sanitizeCell("\x00@cmd") === "'\x00@cmd", 'Control-prefixed @ formula not neutralized');
+check(CsvExporter::sanitizeCell(" \u{00A0}=1+1") === "' \u{00A0}=1+1", 'NBSP-prefixed = formula not neutralized');
+check(CsvExporter::sanitizeCell('Nguyễn Minh') === 'Nguyễn Minh', 'Normal Vietnamese text altered');
+
+$csv = CsvExporter::buildApplicationsCsv(
+    [
+        [
+            'application_id' => 11,
+            'student_name' => '  =CMD("calc"), "An"',
+            'student_email' => 'an@example.com',
+            'student_major' => "Khoa học\ndữ liệu",
+            'student_year' => 3,
+            'job_title' => 'Thực tập sinh "AI", Backend',
+            'job_company' => 'Công ty A & B',
+            'application_status' => 'interview',
+            'applied_at' => '2030-08-09T07:30:00Z',
+            'has_cv_snapshot' => true,
+            'private_note' => 'SECRET_PRIVATE_NOTE',
+            'cv_snapshot' => ['projects' => 'SECRET_CV_TEXT'],
+        ],
+    ],
+    ['title' => 'Fallback', 'company' => 'Fallback Co']
+);
+check(str_starts_with($csv, CsvExporter::UTF8_BOM), 'CSV missing UTF-8 BOM');
+check(!str_contains($csv, 'SECRET_PRIVATE_NOTE') && !str_contains($csv, 'SECRET_CV_TEXT'), 'CSV leaked private note or CV snapshot');
+$csvStream = fopen('php://temp', 'r+');
+fwrite($csvStream, substr($csv, strlen(CsvExporter::UTF8_BOM)));
+rewind($csvStream);
+$headerRow = fgetcsv($csvStream, 0, ',', '"', '');
+$dataRow = fgetcsv($csvStream, 0, ',', '"', '');
+fclose($csvStream);
+check($headerRow === [
+    'Mã đơn', 'Họ và tên', 'Email', 'Chuyên ngành', 'Năm học',
+    'Vị trí ứng tuyển', 'Công ty', 'Trạng thái', 'Ngày ứng tuyển', 'Có CV đính kèm',
+], 'Unexpected CSV headers');
+check($dataRow === [
+    '11', "'  =CMD(\"calc\"), \"An\"", 'an@example.com', "Khoa học\ndữ liệu", '3',
+    'Thực tập sinh "AI", Backend', 'Công ty A & B', 'Phỏng vấn', '09/08/2030 14:30', 'Có',
+], 'Unexpected CSV data row');
+
+$emptyCsv = CsvExporter::buildApplicationsCsv([], ['title' => 'Empty', 'company' => 'Co']);
+check(str_starts_with($emptyCsv, CsvExporter::UTF8_BOM) && str_contains($emptyCsv, 'Mã đơn'), 'Empty CSV should still emit headers');
+
+$filename = CsvExporter::safeFilename(7, 'Thực tập sinh AI / "Backend" ..\\test', new DateTimeImmutable('2030-08-09T00:00:00Z'));
+check($filename === 'ung-vien-tin-7-thuc-tap-sinh-ai-backend-test-20300809.csv', 'Unsafe CSV filename: ' . $filename);
+
+echo "Dossiers, invitations, shortlists, CSV export and timelines passed rendering and escaping checks\n";

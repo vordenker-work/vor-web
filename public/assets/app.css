@@ -78,6 +78,7 @@ small { font-size: 13px; }
 .btn-quiet { border-color: transparent; background: transparent; color: var(--quiet); padding: 0 8px; }
 .btn-quiet:hover { background: #f1f3f7; color: var(--ink); }
 .btn-full { width: 100%; }
+.btn-compact { height: 32px; padding: 0 11px; font-size: 12px; color: var(--ink); }
 .square { width: 34px; height: 34px; padding: 0; }
 
 .flashes { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
@@ -174,12 +175,12 @@ h3 { font-size: 15px; font-weight: 650; letter-spacing: -0.15px; }
 .posting-reqs dd { margin: 0; }
 
 .section-bar { border-bottom: 1px solid #d4dbe4; margin-bottom: 16px; gap: 0 24px; flex-wrap: wrap; }
-.section-bar a { color: var(--quiet); font-weight: 600; display: inline-flex; align-items: center; gap: 8px; padding: 9px 0; }
-.section-bar a:hover, .section-bar [aria-current] { color: var(--blue); }
+.section-bar > a { color: var(--quiet); font-weight: 600; display: inline-flex; align-items: center; gap: 8px; padding: 9px 0; }
+.section-bar > a:hover, .section-bar [aria-current] { color: var(--blue); }
 .section-bar [aria-current] { box-shadow: inset 0 -2px var(--blue); }
 .section-bar b { font-size: 12px; padding: 1px 7px; background: #e7ebf0; border-radius: 6px; font-variant-numeric: tabular-nums; }
 .section-bar [aria-current] b { background: #dfe8ff; }
-.tab-meta { margin-left: auto; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tab-meta { margin-left: auto; font-size: 13px; font-variant-numeric: tabular-nums; flex-wrap: wrap; }
 .discovery-note { margin-bottom: 14px; font-size: 13px; }
 .discovery-note a { color: var(--blue); font-weight: 550; }
 .discovery-note a:hover { text-decoration: underline; }

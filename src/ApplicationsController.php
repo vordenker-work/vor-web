@@ -165,6 +165,40 @@ final class ApplicationsController
         ]);
     }
 
+    public function exportCsv(int $jobId): void
+    {
+        $token = $this->requireToken();
+        $jobResult = $this->api->get('/api/v1/recruiter/jobs/' . $jobId, $token);
+        if (!$jobResult->isOk() || !is_array($jobResult->data)) {
+            $this->handleApiError($jobResult);
+            return;
+        }
+        $job = $jobResult->data;
+
+        $listResult = $this->api->get('/api/v1/recruiter/applications?job_id=' . $jobId, $token);
+        if (!$listResult->isOk() || !is_array($listResult->data) || !array_is_list($listResult->data)) {
+            $this->handleApiError($listResult);
+            return;
+        }
+
+        $query = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
+        $statusFilter = is_string($_GET['status'] ?? null) ? trim($_GET['status']) : '';
+        if (!isset(View::applicationStatuses()[$statusFilter])) {
+            $statusFilter = '';
+        }
+
+        $items = array_column($listResult->data, null, 'application_id');
+        $visible = $this->filterItems($items, $query, $statusFilter, false);
+        $csv = CsvExporter::buildApplicationsCsv($visible, $job);
+        $filename = CsvExporter::safeFilename($jobId, (string) ($job['title'] ?? ''));
+
+        header('Content-Type: text/csv; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        header('Cache-Control: private, no-store');
+        header('Content-Length: ' . strlen($csv));
+        echo $csv;
+    }
+
     public function toggleShortlist(int $jobId): void
     {
         $token = $this->requireToken();
