@@ -68,8 +68,12 @@ final class ApplicationsController
         if (!isset(View::shortlistFilters()[$shortlistFilter])) {
             $shortlistFilter = '';
         }
+        $sort = is_string($_GET['sort'] ?? null) ? trim($_GET['sort']) : '';
+        if (!isset(View::sortOptions($tab)[$sort])) {
+            $sort = '';
+        }
 
-        // Keep the API order. Only current results for this vacancy can open a dossier.
+        // Keep the API order unless a sort option is selected. Only current results can open a dossier.
         $idKey = match ($tab) {
             'matches' => 'cv_id',
             'shortlist' => 'id',
@@ -79,6 +83,7 @@ final class ApplicationsController
         $visible = $shortlistTab
             ? $this->filterShortlistItems($items, $query, $shortlistFilter)
             : $this->filterItems($items, $query, $statusFilter, $discovery);
+        $visible = $this->sortItems($visible, $tab, $sort);
         $targetId = $selectedId ?? array_key_first($visible);
         $listUrl = '/jobs/' . $jobId . match ($tab) {
             'matches' => '/matches',
@@ -91,8 +96,8 @@ final class ApplicationsController
             default => $listUrl . '/applications/',
         };
         $filterQs = $shortlistTab
-            ? $this->buildShortlistQuery($query, $shortlistFilter)
-            : $this->buildFilterQuery($query, $statusFilter);
+            ? $this->buildShortlistQuery($query, $shortlistFilter, $sort)
+            : $this->buildFilterQuery($query, $statusFilter, $sort);
         if ($targetId !== null && !isset($items[$targetId])) {
             View::render('error.php', [
                 'pageTitle' => 'Không tìm thấy hồ sơ',
@@ -155,6 +160,7 @@ final class ApplicationsController
             'query' => $query,
             'statusFilter' => $statusFilter,
             'shortlistFilter' => $shortlistFilter,
+            'sort' => $sort,
             'currentIndex' => $index === false ? null : $index,
             'prevId' => $index === false ? null : ($ids[$index - 1] ?? null),
             'nextId' => $index === false ? null : ($ids[$index + 1] ?? null),
@@ -244,9 +250,17 @@ final class ApplicationsController
         if (!isset(View::applicationStatuses()[$statusFilter])) {
             $statusFilter = '';
         }
+        $sort = is_string($_GET['sort'] ?? null) ? trim($_GET['sort']) : '';
+        if (!isset(View::sortOptions('applications')[$sort])) {
+            $sort = '';
+        }
 
         $items = array_column($listResult->data, null, 'application_id');
-        $visible = $this->filterItems($items, $query, $statusFilter, false);
+        $visible = $this->sortItems(
+            $this->filterItems($items, $query, $statusFilter, false),
+            'applications',
+            $sort
+        );
         $csv = CsvExporter::buildApplicationsCsv($visible, $job);
         $filename = CsvExporter::safeFilename($jobId, (string) ($job['title'] ?? ''));
 
@@ -557,7 +571,7 @@ final class ApplicationsController
                 } else {
                     $fields = [$item['student_name'], $item['student_major'], $item['student_email']];
                 }
-                if (!str_contains(View::normalizeForSearch(implode(' ', $fields)), $needle)) {
+                if (!$this->matchesSearch(implode(' ', $fields), $needle)) {
                     continue;
                 }
             }
@@ -592,7 +606,7 @@ final class ApplicationsController
                     (string) ($item['summary'] ?? ''),
                     (string) ($item['private_note'] ?? ''),
                 ];
-                if (!str_contains(View::normalizeForSearch(implode(' ', $fields)), $needle)) {
+                if (!$this->matchesSearch(implode(' ', $fields), $needle)) {
                     continue;
                 }
             }
@@ -601,7 +615,66 @@ final class ApplicationsController
         return $visible;
     }
 
-    private function buildFilterQuery(string $query, string $statusFilter): string
+    private function matchesSearch(string $haystack, string $needle): bool
+    {
+        $normalized = View::normalizeForSearch($haystack);
+        // Short 1–2 character tokens (e.g. "AI", "Go", "TS") require word boundaries so "ai" does not match "Đại học".
+        if (mb_strlen($needle, 'UTF-8') <= 2) {
+            $escaped = preg_quote($needle, '/');
+            $endBoundary = preg_match('/[\p{L}\p{N}]$/u', $needle) === 1 ? '(?![\p{L}\p{N}])' : '';
+            return preg_match('/(?<![\p{L}\p{N}])' . $escaped . $endBoundary . '/u', $normalized) === 1;
+        }
+        return str_contains($normalized, $needle);
+    }
+
+    private function sortItems(array $items, string $tab, string $sort): array
+    {
+        if ($sort === '' || count($items) < 2) {
+            return $items;
+        }
+        $keys = array_keys($items);
+        $positions = array_flip($keys);
+        $pairs = [];
+        foreach ($items as $id => $item) {
+            $pairs[] = [$id, $item];
+        }
+        usort($pairs, static function (array $a, array $b) use ($tab, $sort, $positions): int {
+            [$idA, $itemA] = $a;
+            [$idB, $itemB] = $b;
+            $cmp = 0;
+            if ($sort === 'name_asc') {
+                $nameA = match ($tab) {
+                    'matches' => (string) ($itemA['profile']['name'] ?? ''),
+                    'shortlist' => (string) ($itemA['candidate_name'] ?? ''),
+                    default => (string) ($itemA['student_name'] ?: ($itemA['student_email'] ?? '')),
+                };
+                $nameB = match ($tab) {
+                    'matches' => (string) ($itemB['profile']['name'] ?? ''),
+                    'shortlist' => (string) ($itemB['candidate_name'] ?? ''),
+                    default => (string) ($itemB['student_name'] ?: ($itemB['student_email'] ?? '')),
+                };
+                $cmp = strcmp(View::normalizeForSearch($nameA), View::normalizeForSearch($nameB));
+            } elseif ($tab === 'applications' && $sort === 'oldest') {
+                $cmp = strcmp((string) ($itemA['applied_at'] ?? ''), (string) ($itemB['applied_at'] ?? ''));
+            } elseif ($tab === 'applications' && $sort === 'cv_first') {
+                $cmp = (!empty($itemB['has_cv_snapshot']) ? 1 : 0) <=> (!empty($itemA['has_cv_snapshot']) ? 1 : 0);
+            } elseif ($tab === 'matches' && $sort === 'semantic') {
+                $simA = is_numeric($itemA['semantic_similarity'] ?? null) ? (float) $itemA['semantic_similarity'] : -1.0;
+                $simB = is_numeric($itemB['semantic_similarity'] ?? null) ? (float) $itemB['semantic_similarity'] : -1.0;
+                $cmp = $simB <=> $simA;
+            } elseif ($tab === 'shortlist' && $sort === 'updated') {
+                $cmp = strcmp((string) ($itemB['updated_at'] ?? ''), (string) ($itemA['updated_at'] ?? ''));
+            }
+            return $cmp !== 0 ? $cmp : ($positions[$idA] <=> $positions[$idB]);
+        });
+        $sorted = [];
+        foreach ($pairs as [$id, $item]) {
+            $sorted[$id] = $item;
+        }
+        return $sorted;
+    }
+
+    private function buildFilterQuery(string $query, string $statusFilter, string $sort = ''): string
     {
         $params = [];
         if ($query !== '') {
@@ -610,10 +683,13 @@ final class ApplicationsController
         if ($statusFilter !== '') {
             $params['status'] = $statusFilter;
         }
+        if ($sort !== '') {
+            $params['sort'] = $sort;
+        }
         return $params === [] ? '' : '?' . http_build_query($params);
     }
 
-    private function buildShortlistQuery(string $query, string $filter): string
+    private function buildShortlistQuery(string $query, string $filter, string $sort = ''): string
     {
         $params = [];
         if ($query !== '') {
@@ -621,6 +697,9 @@ final class ApplicationsController
         }
         if ($filter !== '') {
             $params['filter'] = $filter;
+        }
+        if ($sort !== '') {
+            $params['sort'] = $sort;
         }
         return $params === [] ? '' : '?' . http_build_query($params);
     }

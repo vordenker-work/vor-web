@@ -52,7 +52,8 @@ $field = static function (string $key, string $label, string $autocomplete, bool
 
       <div class="account-section">
         <h2>Thông tin công ty <small>Không bắt buộc</small></h2>
-        <p class="quiet">Tên công ty và địa điểm sẽ được điền sẵn khi bạn đăng tin mới. Các tin đã đăng vẫn giữ nguyên.</p>
+        <p class="quiet">Tên công ty và địa điểm sẽ được điền sẵn khi bạn đăng tin mới.</p>
+        <p class="account-caution"><strong>Lưu ý:</strong> Các tin đã đăng vẫn giữ nguyên.</p>
       </div>
       <div class="field-grid">
         <?php $field('company_name', 'Tên công ty', 'organization'); ?>

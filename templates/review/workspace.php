@@ -7,6 +7,14 @@ $discovery = $tab === 'matches';
 $shortlistTab = $tab === 'shortlist';
 $statuses = View::applicationStatuses();
 $shortlistFilters = View::shortlistFilters();
+$sortOptions = View::sortOptions($tab);
+$sort = $sort ?? '';
+$defaultSortLabel = match ($tab) {
+    'matches' => 'Phù hợp nhất (mặc định)',
+    'shortlist' => 'Ưu tiên đang lưu (mặc định)',
+    default => 'Mới nhất (mặc định)',
+};
+$hasActiveFilter = ($statusFilter !== '' || $shortlistFilter !== '' || $sort !== '');
 $shortlistCount = (int) ($job['shortlist_count'] ?? 0);
 $noteCount = (int) ($job['note_count'] ?? 0);
 $savedByTarget = $savedByTarget ?? [];
@@ -47,7 +55,10 @@ $queueLabel = match ($tab) {
 </div>
 
 <details class="posting-details">
-  <summary>Xem nội dung tin tuyển dụng</summary>
+  <summary class="disclosure-summary spread">
+    <span>Xem nội dung tin tuyển dụng</span>
+    <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+  </summary>
   <div class="posting-body">
     <p><?= nl2br(View::e((string) ($job['description'] ?? ''))) ?></p>
     <?php if ($jobSkills !== [] || !empty($job['gpa']) || !empty($job['languages']) || !empty($job['other_reqs'])): ?>
@@ -128,31 +139,58 @@ if ($tab === 'invitations') {
 <div class="desk<?= $selectedDetail === null ? ' desk-empty' : '' ?>">
   <section class="queue panel" aria-label="<?= View::e($queueLabel) ?>">
     <?php if ($allCount > 0): ?>
-      <form method="get" action="<?= View::e($listUrl) ?>" class="tools line" id="filter-form">
-        <label class="search line">
-          <span class="sr-only"><?= View::e($searchHint) ?></span>
-          <input name="q" type="search" value="<?= View::e($query) ?>" placeholder="<?= View::e($searchHint) ?>">
-        </label>
-        <?php if ($tab === 'applications'): ?>
-          <select name="status" aria-label="Lọc theo trạng thái">
-            <option value="">Tất cả trạng thái</option>
-            <?php foreach ($statuses as $code => $label): ?>
-              <option value="<?= View::e($code) ?>" <?= $statusFilter === $code ? 'selected' : '' ?>>
-                <?= View::e($label) ?>
-              </option>
-            <?php endforeach; ?>
-          </select>
-        <?php elseif ($shortlistTab): ?>
-          <select name="filter" aria-label="Lọc danh sách đã lưu">
-            <option value="">Tất cả</option>
-            <?php foreach ($shortlistFilters as $code => $label): ?>
-              <option value="<?= View::e($code) ?>" <?= $shortlistFilter === $code ? 'selected' : '' ?>>
-                <?= View::e($label) ?>
-              </option>
-            <?php endforeach; ?>
-          </select>
-        <?php endif; ?>
-        <button type="submit" class="btn">Lọc</button>
+      <form method="get" action="<?= View::e($listUrl) ?>" class="tools" id="filter-form">
+        <div class="tools-row line">
+          <label class="search line">
+            <span class="sr-only"><?= View::e($searchHint) ?></span>
+            <input name="q" type="search" value="<?= View::e($query) ?>" placeholder="<?= View::e($searchHint) ?>">
+          </label>
+          <button type="submit" class="btn">Lọc</button>
+        </div>
+        <details class="filter-disclosure"<?= $hasActiveFilter ? ' open' : '' ?>>
+          <summary class="disclosure-summary spread">
+            <span>Bộ lọc &amp; sắp xếp<?php if ($hasActiveFilter): ?> · Đang bật<?php endif; ?></span>
+            <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+          </summary>
+          <div class="filter-controls">
+            <?php if ($tab === 'applications'): ?>
+              <label class="filter-field">
+                <span>Trạng thái</span>
+                <select name="status" aria-label="Lọc theo trạng thái">
+                  <option value="">Tất cả trạng thái</option>
+                  <?php foreach ($statuses as $code => $label): ?>
+                    <option value="<?= View::e($code) ?>" <?= $statusFilter === $code ? 'selected' : '' ?>>
+                      <?= View::e($label) ?>
+                    </option>
+                  <?php endforeach; ?>
+                </select>
+              </label>
+            <?php elseif ($shortlistTab): ?>
+              <label class="filter-field">
+                <span>Phân loại</span>
+                <select name="filter" aria-label="Lọc danh sách đã lưu">
+                  <option value="">Tất cả</option>
+                  <?php foreach ($shortlistFilters as $code => $label): ?>
+                    <option value="<?= View::e($code) ?>" <?= $shortlistFilter === $code ? 'selected' : '' ?>>
+                      <?= View::e($label) ?>
+                    </option>
+                  <?php endforeach; ?>
+                </select>
+              </label>
+            <?php endif; ?>
+            <label class="filter-field">
+              <span>Sắp xếp theo</span>
+              <select name="sort" aria-label="Sắp xếp danh sách">
+                <option value=""><?= View::e($defaultSortLabel) ?></option>
+                <?php foreach ($sortOptions as $code => $label): ?>
+                  <option value="<?= View::e($code) ?>" <?= $sort === $code ? 'selected' : '' ?>>
+                    <?= View::e($label) ?>
+                  </option>
+                <?php endforeach; ?>
+              </select>
+            </label>
+          </div>
+        </details>
       </form>
     <?php endif; ?>
 

@@ -20,7 +20,11 @@ $path = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
   <div class="wrap spread">
     <div class="line">
       <a class="brand" href="<?= Session::isAuthenticated() ? '/jobs' : '/login' ?>">
-        <svg viewBox="0 0 38 30" aria-hidden="true"><path d="M3 24V15a9 9 0 0 1 18 0v9M17 24V15a9 9 0 0 1 18 0v9M10 24V15a9 9 0 0 1 18 0v9"/></svg>
+        <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+          <rect width="28" height="28" rx="7" fill="currentColor"/>
+          <path d="M13 6.2c.35 3.6 1.9 5.15 5.5 5.5-3.6.35-5.15 1.9-5.5 5.5-.35-3.6-1.9-5.15-5.5-5.5 3.6-.35 5.15-1.9 5.5-5.5Z" fill="#fff"/>
+          <path d="M20.2 16.5c.2 1.75.95 2.5 2.7 2.7-1.75.2-2.5.95-2.7 2.7-.2-1.75-.95-2.5-2.7-2.7 1.75-.2 2.5-.95 2.7-2.7Z" fill="#fff" opacity=".88"/>
+        </svg>
         <span>Career Bridge</span>
       </a>
       <?php if (Session::isAuthenticated()): ?>

@@ -68,6 +68,25 @@ final class View
         ];
     }
 
+    public static function sortOptions(string $tab): array
+    {
+        return match ($tab) {
+            'matches' => [
+                'semantic' => 'Tương đồng ngữ nghĩa',
+                'name_asc' => 'Tên A–Z',
+            ],
+            'shortlist' => [
+                'updated' => 'Cập nhật gần nhất',
+                'name_asc' => 'Tên A–Z',
+            ],
+            default => [
+                'oldest' => 'Cũ nhất',
+                'cv_first' => 'Có CV đính kèm trước',
+                'name_asc' => 'Tên A–Z',
+            ],
+        };
+    }
+
     public static function formatDateTime(?string $iso, string $format = 'd/m/Y H:i'): string
     {
         if ($iso === null || trim($iso) === '') {

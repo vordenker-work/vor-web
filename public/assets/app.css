@@ -49,8 +49,8 @@ small { font-size: 13px; }
 .site-header { border-bottom: 1px solid var(--line); background: var(--paper); }
 .site-header .wrap { height: 64px; gap: 16px; }
 
-.brand { font-weight: 700; letter-spacing: -0.8px; font-size: 20px; }
-.brand svg { width: 32px; height: 28px; fill: none; stroke: var(--blue); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.brand { font-weight: 700; letter-spacing: -0.6px; font-size: 19px; gap: 9px; }
+.brand svg.brand-mark { width: 28px; height: 28px; color: var(--blue); flex: none; }
 
 .top-nav { margin-left: 14px; gap: 16px; }
 .top-nav a { font-size: 14px; font-weight: 550; color: var(--quiet); padding: 6px 2px; }
@@ -82,17 +82,24 @@ small { font-size: 13px; }
 .btn-compact { height: 32px; padding: 0 11px; font-size: 12px; color: var(--ink); }
 .square { width: 34px; height: 34px; padding: 0; }
 
-.flashes { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+.flashes { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
 .flash {
-  padding: 11px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  background: var(--paper);
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
   font-size: 13px;
+  font-weight: 550;
 }
-.flash-success { border-color: #b7e2d5; background: #effaf6; color: var(--green); }
-.flash-error { border-color: #f3c4c0; background: #fef3f2; color: var(--red); }
-.flash-info { border-color: #cbd9ff; background: var(--tint); color: var(--blue); }
+.flash-success { color: var(--green); }
+.flash-info { color: var(--blue); }
+.flash-error {
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid #f3c4c0;
+  background: #fef3f2;
+  color: var(--red);
+  font-weight: 500;
+}
 
 .panel {
   background: var(--paper);
@@ -119,6 +126,7 @@ h3 { font-size: 15px; font-weight: 650; letter-spacing: -0.15px; }
 .account-section h2 { display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; font-size: 17px; }
 .account-section small { font-weight: 400; letter-spacing: normal; }
 .account-section p { font-size: 13px; margin-top: 5px; }
+.account-caution { color: var(--red); font-size: 13px; margin-top: 4px; }
 .password-input { position: relative; }
 .field .password-input input { padding-right: 64px; }
 .password-toggle {
@@ -157,7 +165,7 @@ h3 { font-size: 15px; font-weight: 650; letter-spacing: -0.15px; }
 .jobs-table td:first-child, .page-head, .job, .posting-body { overflow-wrap: anywhere; }
 .jobs-table .mobile-label { display: none; }
 .jobs-table th, .jobs-table td { padding: 14px 18px; border-bottom: 1px solid #e7ebf0; text-align: left; vertical-align: middle; }
-.jobs-table th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--quiet); background: #fafbfc; }
+.jobs-table th { font-size: 13px; font-weight: 600; color: var(--quiet); background: #fafbfc; white-space: nowrap; }
 .jobs-table tr:last-child td { border-bottom: 0; }
 .jobs-table .num { text-align: right; font-variant-numeric: tabular-nums; width: 96px; }
 .jobs-table .actions-col { width: 180px; text-align: right; }
@@ -170,9 +178,33 @@ h3 { font-size: 15px; font-weight: 650; letter-spacing: -0.15px; }
 .job p { margin-top: 6px; }
 .job-controls { flex-wrap: wrap; }
 
-.posting-details { margin-bottom: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); padding: 10px 14px; }
-.posting-details summary { cursor: pointer; font-weight: 600; font-size: 13px; color: var(--blue); }
-.posting-body { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); max-width: 72ch; }
+.disclosure-summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--quiet);
+  user-select: none;
+}
+.disclosure-summary::-webkit-details-marker { display: none; }
+.disclosure-summary:hover { color: var(--ink); }
+.disclosure-summary .chevron {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+  transition: transform 0.16s ease;
+}
+details[open] > .disclosure-summary .chevron { transform: rotate(180deg); }
+
+.posting-details { margin-bottom: 14px; }
+.posting-body { padding: 12px 0 6px; max-width: 72ch; }
 .posting-reqs { display: grid; grid-template-columns: 120px 1fr; gap: 6px 12px; margin: 12px 0 0; font-size: 13px; }
 .posting-reqs dt { color: var(--quiet); font-weight: 600; }
 .posting-reqs dd { margin: 0; }
@@ -211,7 +243,14 @@ h3 { font-size: 15px; font-weight: 650; letter-spacing: -0.15px; }
 .desk { display: grid; grid-template-columns: minmax(350px, 41fr) minmax(0, 59fr); gap: 18px; padding-bottom: 28px; align-items: start; }
 .desk-empty { display: block; }
 .desk, .job, .posting-body { overflow-wrap: anywhere; }
-.tools { padding: 14px; gap: 8px; flex-wrap: nowrap; }
+.tools { padding: 14px 14px 10px; display: flex; flex-direction: column; gap: 6px; }
+.tools-row { gap: 8px; flex-wrap: nowrap; }
+.filter-disclosure { margin-top: 2px; }
+.filter-disclosure > .disclosure-summary { padding: 7px 0; font-size: 12.5px; }
+.filter-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; padding: 10px 0 4px; }
+.filter-field { display: flex; flex-direction: column; gap: 4px; }
+.filter-field span { font-size: 12px; font-weight: 600; color: var(--quiet); }
+.filter-field select { width: 100%; height: 34px; font-size: 13px; }
 .search { flex: 1; min-width: 0; padding: 0 10px; border-radius: 8px; border: 1px solid #cfd6df; height: 38px; background: #fff; }
 .search:focus-within { border-color: var(--blue); outline: 2px solid var(--blue); outline-offset: 1px; }
 .search input { width: 100%; min-width: 0; border: 0; outline: none; padding: 0; font-size: 14px; background: transparent; }
@@ -372,7 +411,7 @@ article section p { color: #455368; line-height: 1.6; margin-top: 6px; max-width
   .wrap { width: calc(100% - 28px); }
   .site-header .wrap { height: 56px; }
   .brand { font-size: 17px; gap: 7px; }
-  .brand svg { width: 26px; }
+  .brand svg.brand-mark { width: 24px; height: 24px; }
   .company-label, .company b { display: none; }
   .field-grid { grid-template-columns: 1fr; }
   .account-shell .field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
