@@ -44,6 +44,8 @@ def login(client, credentials):
     assert 'href="/register"' in page.text
     old_id = client.cookies["vor_recruiter_session"]
     assert client.post("/login", data=credentials).status_code == 403
+    wrong = client.post("/login", data={**credentials, "_csrf": csrf(page), "password": "wrong-password"})
+    assert wrong.status_code == 401 and "Email hoặc mật khẩu không đúng." in wrong.text
     response = client.post("/login", data={**credentials, "_csrf": csrf(page)})
     assert response.status_code == 303 and response.headers["location"] == "/jobs"
     assert client.cookies["vor_recruiter_session"] != old_id
@@ -376,13 +378,14 @@ def shortlists(a, b, job, app, applicant, recruiter, credentials, token, other):
     assert "Ưu tiên &lt;prospect&gt; &amp; hỏi thêm SQL" in after_unpublish
     assert "Chỉ có ghi chú" in after_unpublish
     assert f'href="{state_url}?confirm_delete=1"' in after_unpublish
-    assert "Xóa hồ sơ &amp; ghi chú" in after_unpublish
+    assert "Xóa mục và ghi chú" in after_unpublish
 
     # Unconfirmed POST to delete must NOT delete an entry containing a private note.
     unconfirmed = a.post(state_url + "/delete", data={"_csrf": token})
     assert unconfirmed.status_code == 303 and unconfirmed.headers["location"] == state_url + "?confirm_delete=1"
     confirm_page = a.get(state_url + "?confirm_delete=1").raise_for_status().text
-    assert "Xác nhận xóa vĩnh viễn hồ sơ và ghi chú nội bộ?" in confirm_page
+    assert "Xóa vĩnh viễn mục này và ghi chú nội bộ?" in confirm_page
+    assert 'id="confirm-delete-title" tabindex="-1" autofocus' in confirm_page
     assert f'href="{state_url}"' in confirm_page  # Cancel path
     assert "Ưu tiên &lt;prospect&gt; &amp; hỏi thêm SQL" in confirm_page
 
@@ -526,10 +529,19 @@ def workflow(a, b):
         description="Build and test databases.", skills="SQL, C#", salary="5M",
         gpa="GPA ≥ 7,5 / 10", languages="IELTS 6.0 + TOEIC 800",
     )
+    invalid = a.post("/jobs/new", data={"_csrf": token})
+    assert invalid.status_code == 422
+    for field in ("title", "company", "location", "salary", "description"):
+        assert f'aria-invalid="true" aria-describedby="{field}-error"' in invalid.text
+        assert f'id="{field}-error"' in invalid.text
     create = a.post("/jobs/new", data=fields)
     assert create.status_code == 303
     job = create.headers["location"]
     assert re.fullmatch(r"/jobs/\d+", job)
+    forbidden = b.get(job)
+    assert forbidden.status_code == 403 and "Bạn không có quyền truy cập mục này." in forbidden.text
+    missing = a.get("/jobs/999999")
+    assert missing.status_code == 404 and "Không tìm thấy dữ liệu yêu cầu." in missing.text
     api = "/api/v1" + job
     original = a.get(api).raise_for_status().json()
     # Clearing account defaults must not pull in a previous vacancy or change existing jobs.
@@ -619,6 +631,9 @@ def main():
         else:
             raise RuntimeError("Local stack did not become ready")
         workflow(a, b)
+        compose(*backend, "stop", "backend")
+        offline = b.get("/jobs")
+        assert offline.status_code == 503 and "Vui lòng thử lại sau." in offline.text
         print("PASS: no-JS registration, company profiles, recruitment, discovery, invitations, shortlists, private notes, interviews, history and isolation")
 
 

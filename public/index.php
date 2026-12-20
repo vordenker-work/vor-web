@@ -35,7 +35,7 @@ if ($method === 'POST') {
             'statusCode' => 403,
             'message' => 'Mã bảo mật phiên (CSRF) không hợp lệ hoặc đã hết hạn. Vui lòng tải lại trang và thử lại.',
             'backUrl' => Session::isAuthenticated() ? '/jobs' : '/login',
-            'backLabel' => Session::isAuthenticated() ? 'Quay lại Tin tuyển dụng' : 'Quay lại đăng nhập',
+            'backLabel' => Session::isAuthenticated() ? 'Về danh sách tin' : 'Quay lại đăng nhập',
         ], 403);
         exit;
     }
@@ -192,5 +192,5 @@ View::render('error.php', [
     'statusCode' => 404,
     'message' => 'Đường dẫn bạn truy cập không tồn tại.',
     'backUrl' => Session::isAuthenticated() ? '/jobs' : '/login',
-    'backLabel' => Session::isAuthenticated() ? 'Quay lại Tin tuyển dụng' : 'Đăng nhập',
+    'backLabel' => Session::isAuthenticated() ? 'Về danh sách tin' : 'Đăng nhập',
 ], 404);

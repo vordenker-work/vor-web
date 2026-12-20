@@ -378,8 +378,8 @@ final class ApplicationsController
         Session::flash(
             'success',
             $hasNote
-                ? 'Đã xóa vĩnh viễn hồ sơ và ghi chú nội bộ khỏi danh sách.'
-                : 'Đã xóa hồ sơ khỏi danh sách.'
+                ? 'Đã xóa mục và ghi chú nội bộ khỏi danh sách.'
+                : 'Đã xóa mục khỏi danh sách.'
         );
         $this->redirect("/jobs/$jobId/shortlist");
     }
@@ -646,11 +646,11 @@ final class ApplicationsController
             default => 503,
         };
         View::render('error.php', [
-            'pageTitle' => 'Lỗi truy cập',
+            'pageTitle' => $httpCode === 503 ? 'Dịch vụ tạm thời gián đoạn' : 'Lỗi truy cập',
             'statusCode' => $httpCode,
             'message' => $result->errorMessage ?? 'Không thể tải dữ liệu lúc này.',
             'backUrl' => '/jobs',
-            'backLabel' => 'Quay lại Tin tuyển dụng',
+            'backLabel' => 'Về danh sách tin',
         ], $httpCode);
     }
 

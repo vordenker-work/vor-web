@@ -62,7 +62,7 @@ $field = static function (string $key, string $label, string $autocomplete, bool
 
       <div class="form-actions">
         <button type="submit" class="btn primary"><?= $registering ? 'Tạo tài khoản' : 'Lưu thay đổi' ?></button>
-        <?php if (!$registering): ?><a href="/jobs" class="btn">Huỷ</a><?php endif; ?>
+        <?php if (!$registering): ?><a href="/jobs" class="btn">Hủy</a><?php endif; ?>
       </div>
     </form>
   </div>

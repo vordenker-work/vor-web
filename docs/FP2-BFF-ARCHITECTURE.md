@@ -30,7 +30,7 @@ The same PRG + CSRF flow applies to `POST /jobs/{id}/edit`, `POST /jobs/{id}/sta
 - **CSRF protection:** Every `POST` request requires a per-session random 32-byte token verified in `public/index.php`.
 - **Output escaping:** All template output passes through `View::e()` (`htmlspecialchars(..., ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')`).
 - **Source isolation:** `src/`, `templates/`, and `legacy/` sit outside Nginx's document root (`/var/www/html/public`). Direct requests to any `.php` path other than `/index.php` return `404`.
-- **Without JavaScript**, registration, profile editing, navigation, filtering, pagination, mobile detail views and status updates use standard links and HTML forms. `public/assets/app.js` adds optional password visibility, keyboard shortcuts and filter auto-submit.
+- **Without JavaScript**, registration, profile editing, navigation, filtering, pagination, mobile detail views and status updates use standard links and HTML forms. `public/assets/app.js` adds optional password visibility and keyboard shortcuts. Apply filters with **Lọc** so keyboard users can finish their selection before navigation.
 
 ---
 
@@ -132,7 +132,7 @@ The fourth workspace tab, **Đã lưu** at `/jobs/{id}/shortlist` (and `/jobs/{i
 - **Prospects vs applications:** Each card and dossier explicitly badges whether the entry is an applicant (**Đã ứng tuyển**) or a discovered prospect (**Tiềm năng**). Saving a prospect never creates an application or reveals contact details.
 - **Consent and no orphaned notes:** FastAPI resolves prospect profiles live from `published_snapshot` only while the profile is published and the vacancy is active. If a student unpublishes or the vacancy closes, the dossier hides all student profile fields and requirements while leaving the recruiter's own private note editable and deletable. Unsaved entries that still carry a private note stay visible under **Đã lưu** (badged **Chỉ có ghi chú**) so private notes are never orphaned.
 - **Separation from student-visible notes:** Private recruiter notes live in their own form (`Ghi chú nội bộ — Chỉ mình bạn thấy`) and backend table (`recruiter_candidate_notes`), separate from student-visible interview/status notes (`application_status_events.note`), matching, notifications and embeddings.
-- **Confirmed permanent deletion:** On unavailable prospects with a private note, **Bỏ lưu** keeps the note intact while **Xóa hồ sơ & ghi chú** opens a server-rendered confirmation step (`?confirm_delete=1`) with a cancel link before permanently deleting both the saved entry and the private note.
+- **Confirmed permanent deletion:** On unavailable prospects with a private note, **Bỏ lưu** keeps the note intact while **Xóa mục và ghi chú** opens a server-rendered confirmation step (`?confirm_delete=1`) with a cancel link before permanently deleting both the saved entry and the private note.
 
 ## 9. Recruiter conveniences (CSV export, email drafts and notifications)
 

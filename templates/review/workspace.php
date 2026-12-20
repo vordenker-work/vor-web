@@ -134,7 +134,7 @@ if ($tab === 'invitations') {
           <input name="q" type="search" value="<?= View::e($query) ?>" placeholder="<?= View::e($searchHint) ?>">
         </label>
         <?php if ($tab === 'applications'): ?>
-          <select name="status" aria-label="Lọc theo trạng thái" data-auto-submit="true">
+          <select name="status" aria-label="Lọc theo trạng thái">
             <option value="">Tất cả trạng thái</option>
             <?php foreach ($statuses as $code => $label): ?>
               <option value="<?= View::e($code) ?>" <?= $statusFilter === $code ? 'selected' : '' ?>>
@@ -143,7 +143,7 @@ if ($tab === 'invitations') {
             <?php endforeach; ?>
           </select>
         <?php elseif ($shortlistTab): ?>
-          <select name="filter" aria-label="Lọc danh sách đã lưu" data-auto-submit="true">
+          <select name="filter" aria-label="Lọc danh sách đã lưu">
             <option value="">Tất cả</option>
             <?php foreach ($shortlistFilters as $code => $label): ?>
               <option value="<?= View::e($code) ?>" <?= $shortlistFilter === $code ? 'selected' : '' ?>>

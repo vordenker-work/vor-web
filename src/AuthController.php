@@ -217,7 +217,7 @@ final class AuthController
             'statusCode' => 503,
             'message' => 'Vui lòng thử lại sau.',
             'backUrl' => '/jobs',
-            'backLabel' => 'Quay lại Tin tuyển dụng',
+            'backLabel' => 'Về danh sách tin',
         ], 503);
     }
 

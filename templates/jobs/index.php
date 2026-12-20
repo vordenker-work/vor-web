@@ -20,12 +20,12 @@
     <table class="jobs-table">
       <thead>
         <tr>
-          <th>Vị trí</th>
-          <th>Trạng thái</th>
-          <th class="num">Mới</th>
-          <th class="num">Tổng đơn</th>
-          <th class="num">Phỏng vấn</th>
-          <th class="actions-col">Thao tác</th>
+          <th scope="col">Vị trí</th>
+          <th scope="col">Trạng thái</th>
+          <th scope="col" class="num">Mới</th>
+          <th scope="col" class="num">Tổng đơn</th>
+          <th scope="col" class="num">Phỏng vấn</th>
+          <th scope="col" class="actions-col">Thao tác</th>
         </tr>
       </thead>
       <tbody>
@@ -50,9 +50,9 @@
                 <?= $isActive ? 'Đang tuyển' : 'Đã đóng' ?>
               </span>
             </td>
-            <td class="num"><?= (int) ($job['new_applications'] ?? 0) ?></td>
-            <td class="num"><?= (int) ($job['total_applications'] ?? 0) ?></td>
-            <td class="num"><?= (int) ($job['interview_count'] ?? 0) ?></td>
+            <td class="num"><span class="mobile-label">Mới </span><?= (int) ($job['new_applications'] ?? 0) ?></td>
+            <td class="num"><span class="mobile-label">Tổng đơn </span><?= (int) ($job['total_applications'] ?? 0) ?></td>
+            <td class="num"><span class="mobile-label">Phỏng vấn </span><?= (int) ($job['interview_count'] ?? 0) ?></td>
             <td class="actions-col">
               <div class="row-actions">
                 <a class="btn" href="/jobs/<?= $jobId ?>">Xem đơn</a>

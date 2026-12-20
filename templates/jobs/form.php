@@ -9,7 +9,7 @@ $errs = is_array($errors ?? null) ? $errors : [];
     <h1><?= $isEdit ? 'Sửa tin tuyển dụng' : 'Đăng tin tuyển dụng' ?></h1>
     <p class="quiet">Nhập thông tin rõ ràng về mức lương, địa điểm và kỹ năng để đối chiếu hồ sơ.</p>
   </div>
-  <a href="<?= View::e((string) ($cancelUrl ?? '/jobs')) ?>" class="btn">Huỷ</a>
+  <a href="<?= View::e((string) ($cancelUrl ?? '/jobs')) ?>" class="btn">Hủy</a>
 </div>
 
 <section class="panel form-panel">
@@ -23,28 +23,32 @@ $errs = is_array($errors ?? null) ? $errors : [];
     <div class="field-grid">
       <div class="field">
         <label for="title">Tên vị trí <span class="req">*</span></label>
-        <input id="title" name="title" type="text" required value="<?= View::e((string) ($v['title'] ?? '')) ?>" placeholder="Thực tập sinh Frontend">
-        <?php if (isset($errs['title'])): ?><small class="field-error"><?= View::e($errs['title']) ?></small><?php endif; ?>
+        <input id="title" name="title" type="text" required value="<?= View::e((string) ($v['title'] ?? '')) ?>" placeholder="Thực tập sinh Frontend"
+            <?php if (isset($errs['title'])): ?>aria-invalid="true" aria-describedby="title-error"<?php endif; ?>>
+        <?php if (isset($errs['title'])): ?><small id="title-error" class="field-error"><?= View::e($errs['title']) ?></small><?php endif; ?>
       </div>
 
       <div class="field">
         <label for="company">Công ty / Nhóm tuyển dụng <span class="req">*</span></label>
-        <input id="company" name="company" type="text" required value="<?= View::e((string) ($v['company'] ?? '')) ?>" placeholder="Nam Studio">
-        <?php if (isset($errs['company'])): ?><small class="field-error"><?= View::e($errs['company']) ?></small><?php endif; ?>
+        <input id="company" name="company" type="text" required value="<?= View::e((string) ($v['company'] ?? '')) ?>" placeholder="Nam Studio"
+            <?php if (isset($errs['company'])): ?>aria-invalid="true" aria-describedby="company-error"<?php endif; ?>>
+        <?php if (isset($errs['company'])): ?><small id="company-error" class="field-error"><?= View::e($errs['company']) ?></small><?php endif; ?>
       </div>
     </div>
 
     <div class="field-grid">
       <div class="field">
         <label for="location">Địa điểm <span class="req">*</span></label>
-        <input id="location" name="location" type="text" required value="<?= View::e((string) ($v['location'] ?? '')) ?>" placeholder="Đà Nẵng">
-        <?php if (isset($errs['location'])): ?><small class="field-error"><?= View::e($errs['location']) ?></small><?php endif; ?>
+        <input id="location" name="location" type="text" required value="<?= View::e((string) ($v['location'] ?? '')) ?>" placeholder="Đà Nẵng"
+            <?php if (isset($errs['location'])): ?>aria-invalid="true" aria-describedby="location-error"<?php endif; ?>>
+        <?php if (isset($errs['location'])): ?><small id="location-error" class="field-error"><?= View::e($errs['location']) ?></small><?php endif; ?>
       </div>
 
       <div class="field">
         <label for="salary">Mức lương / Trợ cấp <span class="req">*</span></label>
-        <input id="salary" name="salary" type="text" required value="<?= View::e((string) ($v['salary'] ?? '')) ?>" placeholder="4–6 triệu ₫/tháng">
-        <?php if (isset($errs['salary'])): ?><small class="field-error"><?= View::e($errs['salary']) ?></small><?php endif; ?>
+        <input id="salary" name="salary" type="text" required value="<?= View::e((string) ($v['salary'] ?? '')) ?>" placeholder="4–6 triệu ₫/tháng"
+            <?php if (isset($errs['salary'])): ?>aria-invalid="true" aria-describedby="salary-error"<?php endif; ?>>
+        <?php if (isset($errs['salary'])): ?><small id="salary-error" class="field-error"><?= View::e($errs['salary']) ?></small><?php endif; ?>
       </div>
     </div>
 
@@ -73,13 +77,14 @@ $errs = is_array($errors ?? null) ? $errors : [];
 
     <div class="field">
       <label for="description">Mô tả công việc <span class="req">*</span></label>
-      <textarea id="description" name="description" rows="6" required placeholder="Mô tả ngắn gọn công việc hằng ngày, sản phẩm và yêu cầu cụ thể..."><?= View::e((string) ($v['description'] ?? '')) ?></textarea>
-      <?php if (isset($errs['description'])): ?><small class="field-error"><?= View::e($errs['description']) ?></small><?php endif; ?>
+      <textarea id="description" name="description" rows="6" required placeholder="Mô tả ngắn gọn công việc hằng ngày, sản phẩm và yêu cầu cụ thể..."
+          <?php if (isset($errs['description'])): ?>aria-invalid="true" aria-describedby="description-error"<?php endif; ?>><?= View::e((string) ($v['description'] ?? '')) ?></textarea>
+      <?php if (isset($errs['description'])): ?><small id="description-error" class="field-error"><?= View::e($errs['description']) ?></small><?php endif; ?>
     </div>
 
     <div class="form-actions">
       <button type="submit" class="btn primary"><?= $isEdit ? 'Lưu thay đổi' : 'Đăng tin' ?></button>
-      <a href="<?= View::e((string) ($cancelUrl ?? '/jobs')) ?>" class="btn">Huỷ</a>
+      <a href="<?= View::e((string) ($cancelUrl ?? '/jobs')) ?>" class="btn">Hủy</a>
     </div>
   </form>
 </section>

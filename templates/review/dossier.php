@@ -124,7 +124,7 @@ $confirmDeleteUrl = "/jobs/$jobId/shortlist/$selectedId" . ($filterQs === '' ? '
       <?php if ($shortlistTab && $availability !== 'available'): ?>
         <?php if ($privateNote !== ''): ?>
           <?php if (!$confirmDelete): ?>
-            <a class="btn btn-danger-outline" href="<?= View::e($confirmDeleteUrl) ?>">Xóa hồ sơ &amp; ghi chú</a>
+            <a class="btn btn-danger-outline" href="<?= View::e($confirmDeleteUrl) ?>">Xóa mục và ghi chú</a>
           <?php endif; ?>
         <?php else: ?>
           <form method="post" action="/jobs/<?= $jobId ?>/shortlist/<?= $selectedId ?>/delete" class="inline-form">
@@ -137,8 +137,8 @@ $confirmDeleteUrl = "/jobs/$jobId/shortlist/$selectedId" . ($filterQs === '' ? '
   </div>
 
   <?php if ($confirmDelete): ?>
-    <div class="confirm-delete-panel" role="alertdialog" aria-labelledby="confirm-delete-title">
-      <h3 id="confirm-delete-title">Xác nhận xóa vĩnh viễn hồ sơ và ghi chú nội bộ?</h3>
+    <section class="confirm-delete-panel" aria-labelledby="confirm-delete-title">
+      <h3 id="confirm-delete-title" tabindex="-1" autofocus>Xóa vĩnh viễn mục này và ghi chú nội bộ?</h3>
       <p>
         Thao tác này sẽ xóa cả mục đã lưu lẫn toàn bộ ghi chú nội bộ của bạn cho hồ sơ này và không thể hoàn tác.
         <?php if ($isShortlisted): ?>
@@ -153,7 +153,7 @@ $confirmDeleteUrl = "/jobs/$jobId/shortlist/$selectedId" . ($filterQs === '' ? '
         </form>
         <a class="btn" href="<?= View::e("/jobs/$jobId/shortlist/$selectedId" . $filterQs) ?>">Hủy</a>
       </div>
-    </div>
+    </section>
   <?php endif; ?>
 
   <?php if ($shortlistTab && $availability !== 'available'): ?>

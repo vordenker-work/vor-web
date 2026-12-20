@@ -11,17 +11,9 @@
     });
   }
 
-  const autoSelects = document.querySelectorAll('select[data-auto-submit="true"]');
-  autoSelects.forEach((select) => {
-    select.addEventListener('change', () => {
-      if (select.form) {
-        select.form.submit();
-      }
-    });
-  });
-
   document.addEventListener('keydown', (event) => {
     if (
+      event.defaultPrevented || event.isComposing || event.shiftKey ||
       event.ctrlKey ||
       event.metaKey ||
       event.altKey ||
@@ -32,12 +24,12 @@
 
     if (event.key === 'ArrowLeft') {
       const prev = document.querySelector('a[data-nav="prev"]');
-      if (prev && prev.href) {
+      if (prev && prev.href && prev.getClientRects().length) {
         window.location.assign(prev.href);
       }
     } else if (event.key === 'ArrowRight') {
       const next = document.querySelector('a[data-nav="next"]');
-      if (next && next.href) {
+      if (next && next.href && next.getClientRects().length) {
         window.location.assign(next.href);
       }
     }

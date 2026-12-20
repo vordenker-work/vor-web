@@ -172,7 +172,7 @@ check(str_contains($unpublishedHtml, 'action="/jobs/2/notes"'), 'Missing private
 check(str_contains($unpublishedHtml, 'name="state_id" value="19"'), 'Missing state_id target');
 check(str_contains($unpublishedHtml, 'name="clear_note" value="1"'), 'Missing clear note control');
 check(str_contains($unpublishedHtml, 'href="/jobs/2/shortlist/19?confirm_delete=1"'), 'Missing delete confirmation link');
-check(str_contains($unpublishedHtml, 'Xóa hồ sơ &amp; ghi chú'), 'Missing explicit delete-with-note label');
+check(str_contains($unpublishedHtml, 'Xóa mục và ghi chú'), 'Missing explicit delete-with-note label');
 check(!str_contains($unpublishedHtml, 'action="/jobs/2/shortlist/19/delete"'), 'Delete form must require confirmation step when note exists');
 check(!str_contains($unpublishedHtml, 'action="/jobs/2/invitations"'), 'Unpublished prospect must not show invite form');
 
@@ -180,7 +180,7 @@ $confirmDelete = true;
 ob_start();
 require __DIR__ . '/../templates/review/dossier.php';
 $confirmHtml = (string) ob_get_clean();
-check(str_contains($confirmHtml, 'Xác nhận xóa vĩnh viễn hồ sơ và ghi chú nội bộ?'), 'Missing delete confirmation dialog');
+check(str_contains($confirmHtml, 'Xóa vĩnh viễn mục này và ghi chú nội bộ?'), 'Missing delete confirmation heading');
 check(str_contains($confirmHtml, 'action="/jobs/2/shortlist/19/delete"'), 'Missing confirmed delete form');
 check(str_contains($confirmHtml, 'name="confirm_delete" value="1"'), 'Missing confirm_delete hidden field');
 check(str_contains($confirmHtml, 'href="/jobs/2/shortlist/19"'), 'Missing cancel link');

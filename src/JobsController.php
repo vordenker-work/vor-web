@@ -288,11 +288,11 @@ final class JobsController
             default => 503,
         };
         View::render('error.php', [
-            'pageTitle' => 'Lỗi truy cập',
+            'pageTitle' => $httpCode === 503 ? 'Dịch vụ tạm thời gián đoạn' : 'Lỗi truy cập',
             'statusCode' => $httpCode,
             'message' => $result->errorMessage ?? 'Không thể tải dữ liệu lúc này.',
             'backUrl' => '/jobs',
-            'backLabel' => 'Quay lại Tin tuyển dụng',
+            'backLabel' => 'Về danh sách tin',
         ], $httpCode);
     }
 
