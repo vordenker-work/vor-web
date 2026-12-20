@@ -57,7 +57,7 @@ $queueLabel = match ($tab) {
 <details class="posting-details">
   <summary class="disclosure-summary spread">
     <span>Xem nội dung tin tuyển dụng</span>
-    <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+    <svg class="chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
   </summary>
   <div class="posting-body">
     <p><?= nl2br(View::e((string) ($job['description'] ?? ''))) ?></p>
@@ -150,7 +150,7 @@ if ($tab === 'invitations') {
         <details class="filter-disclosure"<?= $hasActiveFilter ? ' open' : '' ?>>
           <summary class="disclosure-summary spread">
             <span>Bộ lọc &amp; sắp xếp<?php if ($hasActiveFilter): ?> · Đang bật<?php endif; ?></span>
-            <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+            <svg class="chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
           </summary>
           <div class="filter-controls">
             <?php if ($tab === 'applications'): ?>

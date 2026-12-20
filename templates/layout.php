@@ -6,6 +6,8 @@ $recruiterName = is_array($recruiter ?? null) ? (string) ($recruiter['name'] ?? 
 $companyName = is_array($recruiter ?? null) ? trim((string) ($recruiter['company_name'] ?? '')) : '';
 $headerLabel = $companyName !== '' ? $companyName : $recruiterName;
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
+$cssVersion = (string) (@filemtime(__DIR__ . '/../public/assets/app.css') ?: '1');
+$jsVersion = (string) (@filemtime(__DIR__ . '/../public/assets/app.js') ?: '1');
 ?>
 <!doctype html>
 <html lang="vi">
@@ -13,14 +15,14 @@ $path = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title><?= View::e($title) ?></title>
-  <link rel="stylesheet" href="/assets/app.css">
+  <link rel="stylesheet" href="/assets/app.css?v=<?= View::e($cssVersion) ?>">
 </head>
 <body<?= $bodyClassAttr ?>>
 <header class="site-header">
   <div class="wrap spread">
     <div class="line">
       <a class="brand" href="<?= Session::isAuthenticated() ? '/jobs' : '/login' ?>">
-        <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+        <svg class="brand-mark" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
           <rect width="28" height="28" rx="7" fill="currentColor"/>
           <path d="M13 6.2c.35 3.6 1.9 5.15 5.5 5.5-3.6.35-5.15 1.9-5.5 5.5-.35-3.6-1.9-5.15-5.5-5.5 3.6-.35 5.15-1.9 5.5-5.5Z" fill="#fff"/>
           <path d="M20.2 16.5c.2 1.75.95 2.5 2.7 2.7-1.75.2-2.5.95-2.7 2.7-.2-1.75-.95-2.5-2.7-2.7 1.75-.2 2.5-.95 2.7-2.7Z" fill="#fff" opacity=".88"/>
@@ -63,6 +65,6 @@ $path = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
   <?= $content ?>
 </main>
 
-<script src="/assets/app.js" defer></script>
+<script src="/assets/app.js?v=<?= View::e($jsVersion) ?>" defer></script>
 </body>
 </html>
